@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}Review report #{{ report.id }}{% endblock %}
+{% block content %}
+<section class="narrow">
+  <p><a class="back" href="{{ url_for('main.admin_dashboard') }}">&larr; Dashboard</a></p>
+
+  <article class="card">
+    <div class="report-top">
+      <h1>{{ report.title }}</h1>
+      {{ status_badge(report.status) }}
+    </div>
+    <p class="report-id">Report #{{ report.id }}</p>
+    <dl class="meta meta-grid">
+      <div><dt>Category</dt><dd>{{ report.category }}</dd></div>
+      <div><dt>Location</dt><dd>{{ report.building }}, {{ report.room }}</dd></div>
+      <div><dt>Submitted</dt><dd>{{ report.created_at.strftime('%d %b %Y, %H:%M') }}</dd></div>
+      <div><dt>Last updated</dt><dd>{{ report.updated_at.strftime('%d %b %Y, %H:%M') }}</dd></div>
+    </dl>
+    <h2>Description</h2>
+    <p class="prewrap">{{ report.description }}</p>
+    {% if report.image_url %}<img class="report-image" src="{{ report.image_url }}" alt="Photo attached to report {{ report.id }}">{% endif %}
+  </article>
+
+  <form class="form card" method="post" id="status-form" novalidate>
+    <h2>Update status</h2>
+    {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+    <div class="field">
+      <label for="status">Status</label>
+      <select id="status" name="status" required>
+        {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == report.status }}>{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="admin_update">Short update for the reporter (optional)</label>
+      <textarea id="admin_update" name="admin_update" rows="3" maxlength="300">{{ report.admin_update or '' }}</textarea>
+      <p class="hint"><span id="note-count">0</span>/300</p>
+    </div>
+    <button id="status-btn" class="btn btn-primary" type="submit">Save update</button>
+  </form>
+</section>
+{% endblock %}

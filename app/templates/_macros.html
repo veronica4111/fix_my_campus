@@ -1,0 +1,12 @@
+{% macro status_badge(status) %}
+  <span class="badge badge-{{ status|lower|replace(' ', '-') }}"><span class="badge-dot" aria-hidden="true"></span>{{ status }}</span>
+{% endmacro %}
+
+{% macro status_filter(endpoint, statuses, active) %}
+  <nav class="filters" aria-label="Filter by status">
+    <a href="{{ url_for(endpoint) }}" class="chip {{ 'is-active' if not active }}">All</a>
+    {% for s in statuses %}
+      <a href="{{ url_for(endpoint, status=s) }}" class="chip {{ 'is-active' if active == s }}">{{ s }}</a>
+    {% endfor %}
+  </nav>
+{% endmacro %}

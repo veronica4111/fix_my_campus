@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, status_filter %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <h1>Campus maintenance reports</h1>
+    <p class="lead">See what has been reported around campus and follow each fix from Pending to Resolved.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('main.new_report') }}">Report a problem</a>
+</section>
+
+{{ status_filter('main.index', statuses, active_status) }}
+
+{% if reports %}
+<ul class="report-list">
+  {% for r in reports %}
+  <li class="report-card">
+    <a class="report-link" href="{{ url_for('main.report_detail', report_id=r.id) }}">
+      <div class="report-top">
+        <h2>{{ r.title }}</h2>
+        {{ status_badge(r.status) }}
+      </div>
+      <dl class="meta">
+        <div><dt>Category</dt><dd>{{ r.category }}</dd></div>
+        <div><dt>Location</dt><dd>{{ r.building }}, {{ r.room }}</dd></div>
+        <div><dt>Submitted</dt><dd><time datetime="{{ r.created_at.isoformat() }}">{{ r.created_at.strftime('%d %b %Y') }}</time></dd></div>
+      </dl>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty">
+  <h2>No reports {% if active_status %}with status “{{ active_status }}”{% else %}yet{% endif %}</h2>
+  <p>{% if active_status %}Try another filter, or {% endif %}Spotted something that needs fixing? Let the maintenance team know.</p>
+  <a class="btn btn-primary" href="{{ url_for('main.new_report') }}">Submit the first report</a>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block content %}
+<section class="narrow">
+  <p><a class="back" href="{{ url_for('main.index') }}">&larr; All reports</a></p>
+
+  {% if submitted %}
+  <div class="alert alert-success" role="status">Report submitted. Its status is Pending. Keep this page's link to track it.</div>
+  {% endif %}
+
+  <article class="card">
+    <div class="report-top">
+      <h1>{{ report.title }}</h1>
+      {{ status_badge(report.status) }}
+    </div>
+    <p class="report-id">Report #{{ report.id }}</p>
+
+    <dl class="meta meta-grid">
+      <div><dt>Category</dt><dd>{{ report.category }}</dd></div>
+      <div><dt>Location</dt><dd>{{ report.building }}, {{ report.room }}</dd></div>
+      <div><dt>Submitted</dt><dd>{{ report.created_at.strftime('%d %b %Y, %H:%M') }}</dd></div>
+      <div><dt>Last updated</dt><dd>{{ report.updated_at.strftime('%d %b %Y, %H:%M') }}</dd></div>
+    </dl>
+
+    <h2>Description</h2>
+    <p class="prewrap">{{ report.description }}</p>
+
+    {% if report.image_url %}
+    <h2>Photo</h2>
+    <img class="report-image" src="{{ report.image_url }}" alt="Photo attached to report {{ report.id }}">
+    {% endif %}
+
+    <h2>Tracking</h2>
+    <ol class="steps" aria-label="Report progress">
+      {% set order = ['Pending', 'In Progress', 'Resolved'] %}
+      {% for s in order %}
+      <li class="{{ 'done' if order.index(report.status) >= loop.index0 }}{{ ' current' if report.status == s }}">{{ s }}</li>
+      {% endfor %}
+    </ol>
+
+    <div class="admin-note">
+      <h3>Update from maintenance</h3>
+      {% if report.admin_update %}
+        <p class="prewrap">{{ report.admin_update }}</p>
+      {% else %}
+        <p class="muted">No update from the maintenance team yet.</p>
+      {% endif %}
+    </div>
+  </article>
+</section>
+{% endblock %}

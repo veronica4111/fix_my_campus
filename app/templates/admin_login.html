@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Admin login{% endblock %}
+{% block content %}
+<section class="narrow login">
+  <h1>Maintenance admin</h1>
+  <p class="lead">Enter the admin password to manage reports.</p>
+
+  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+
+  <form class="form card" method="post" novalidate>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    </div>
+    <button class="btn btn-primary" type="submit">Log in</button>
+  </form>
+</section>
+{% endblock %}

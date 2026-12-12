@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Submit a report{% endblock %}
+{% block content %}
+<section class="narrow">
+  <h1>Submit a maintenance report</h1>
+  <p class="lead">Describe the problem and where it is. Fields marked * are required.</p>
+
+  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+
+  <form id="report-form" class="form card" method="post" enctype="multipart/form-data" novalidate>
+    <div class="field">
+      <label for="title">Title *</label>
+      <input id="title" name="title" type="text" minlength="5" maxlength="120" required
+             placeholder="e.g. Projector not working" value="{{ form.get('title', '') }}">
+      <p class="error-msg" data-error-for="title"></p>
+    </div>
+
+    <div class="field">
+      <label for="description">Description *</label>
+      <textarea id="description" name="description" rows="5" minlength="10" maxlength="1000" required
+                placeholder="What is wrong, and since when?">{{ form.get('description', '') }}</textarea>
+      <p class="hint"><span id="desc-count">0</span>/1000</p>
+      <p class="error-msg" data-error-for="description"></p>
+    </div>
+
+    <div class="field">
+      <label for="category">Category *</label>
+      <select id="category" name="category" required>
+        <option value="" disabled {{ 'selected' if not form.get('category') }}>Choose a category</option>
+        {% for c in categories %}
+        <option value="{{ c }}" {{ 'selected' if form.get('category') == c }}>{{ c }}</option>
+        {% endfor %}
+      </select>
+      <p class="error-msg" data-error-for="category"></p>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="building">Building *</label>
+        <input id="building" name="building" type="text" maxlength="60" required
+               placeholder="e.g. Building A" value="{{ form.get('building', '') }}">
+        <p class="error-msg" data-error-for="building"></p>
+      </div>
+      <div class="field">
+        <label for="room">Room *</label>
+        <input id="room" name="room" type="text" maxlength="60" required
+               placeholder="e.g. 204" value="{{ form.get('room', '') }}">
+        <p class="error-msg" data-error-for="room"></p>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="image">Photo (optional)</label>
+      <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
+      <p class="hint">JPG, PNG or WebP, up to 5 MB.</p>
+      <p class="error-msg" data-error-for="image"></p>
+    </div>
+
+    <div class="actions">
+      <button id="submit-btn" class="btn btn-primary" type="submit">Submit report</button>
+      <a class="btn btn-ghost" href="{{ url_for('main.index') }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

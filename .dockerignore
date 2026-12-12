@@ -1,0 +1,36 @@
+.git
+.gitignore
+.github
+
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Secrets and local environment (never bake into the image)
+.env
+.env.*
+!.env.example
+
+# Local database files (bind-mounted at runtime, not part of the image)
+mysql_data/
+*.sqlite
+*.sqlite3
+*.db
+
+# Temporary / editor / OS files
+*.log
+*.tmp
+.DS_Store
+.vscode/
+.idea/
+
+# Not needed at runtime
+docs/
+README.md
+compose.yaml
+Dockerfile
+.dockerignore
