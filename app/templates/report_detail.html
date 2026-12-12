@@ -2,51 +2,69 @@
 {% from "_macros.html" import status_badge %}
 {% block title %}{{ report.title }}{% endblock %}
 {% block content %}
-<section class="narrow">
-  <p><a class="back" href="{{ url_for('main.index') }}">&larr; All reports</a></p>
+<section class="detail-page">
+  <a class="breadcrumb" href="{{ url_for('main.index') }}"><span aria-hidden="true">←</span> All campus reports</a>
 
   {% if submitted %}
-  <div class="alert alert-success" role="status">Report submitted. Its status is Pending. Keep this page's link to track it.</div>
+  <div class="alert alert-success submitted-alert" role="status"><span class="alert-symbol" aria-hidden="true">✓</span> Your report is in. You can follow its progress on this page.</div>
   {% endif %}
 
-  <article class="card">
-    <div class="report-top">
+  <div class="detail-heading">
+    <div>
+      <p class="eyebrow eyebrow-dark">Maintenance report <span class="report-number">#{{ report.id }}</span></p>
       <h1>{{ report.title }}</h1>
-      {{ status_badge(report.status) }}
+      <p class="detail-category">{{ report.category }} <span aria-hidden="true">·</span> {{ report.building }}, {{ report.room }}</p>
     </div>
-    <p class="report-id">Report #{{ report.id }}</p>
+    {{ status_badge(report.status) }}
+  </div>
 
-    <dl class="meta meta-grid">
-      <div><dt>Category</dt><dd>{{ report.category }}</dd></div>
-      <div><dt>Location</dt><dd>{{ report.building }}, {{ report.room }}</dd></div>
-      <div><dt>Submitted</dt><dd>{{ report.created_at.strftime('%d %b %Y, %H:%M') }}</dd></div>
-      <div><dt>Last updated</dt><dd>{{ report.updated_at.strftime('%d %b %Y, %H:%M') }}</dd></div>
-    </dl>
+  <div class="detail-layout">
+    <div class="detail-main">
+      <article class="content-card">
+        <div class="content-card-heading"><div><p class="eyebrow eyebrow-dark">The issue</p><h2>What was reported</h2></div><span class="detail-card-icon" aria-hidden="true">↗</span></div>
+        <p class="detail-description prewrap">{{ report.description }}</p>
+        {% if report.image_url %}
+        <figure class="detail-figure"><img class="report-image" src="{{ report.image_url }}" alt="Photo attached to report {{ report.id }}"><figcaption>Photo attached to this report</figcaption></figure>
+        {% endif %}
+      </article>
 
-    <h2>Description</h2>
-    <p class="prewrap">{{ report.description }}</p>
-
-    {% if report.image_url %}
-    <h2>Photo</h2>
-    <img class="report-image" src="{{ report.image_url }}" alt="Photo attached to report {{ report.id }}">
-    {% endif %}
-
-    <h2>Tracking</h2>
-    <ol class="steps" aria-label="Report progress">
-      {% set order = ['Pending', 'In Progress', 'Resolved'] %}
-      {% for s in order %}
-      <li class="{{ 'done' if order.index(report.status) >= loop.index0 }}{{ ' current' if report.status == s }}">{{ s }}</li>
-      {% endfor %}
-    </ol>
-
-    <div class="admin-note">
-      <h3>Update from maintenance</h3>
-      {% if report.admin_update %}
-        <p class="prewrap">{{ report.admin_update }}</p>
-      {% else %}
-        <p class="muted">No update from the maintenance team yet.</p>
-      {% endif %}
+      <article class="content-card progress-card">
+        <div class="content-card-heading"><div><p class="eyebrow eyebrow-dark">Keeping you in the loop</p><h2>Progress so far</h2></div>{{ status_badge(report.status) }}</div>
+        {% set order = ['Pending', 'In Progress', 'Resolved'] %}
+        {% set stage_index = order.index(report.status) if report.status in order else -1 %}
+        <ol class="progress-steps" aria-label="Report progress">
+          {% for s in order %}
+          <li class="progress-step{% if stage_index > loop.index0 %} is-complete{% endif %}{% if report.status == s %} is-current{% endif %}" {% if report.status == s %}aria-current="step"{% endif %}>
+            <span class="progress-marker">{% if stage_index > loop.index0 %}✓{% else %}{{ loop.index }}{% endif %}</span>
+            <span class="progress-label">{{ s }}</span>
+          </li>
+          {% endfor %}
+        </ol>
+        <div class="admin-note">
+          <span class="note-mark" aria-hidden="true">“</span>
+          <div><h3>Note from the campus team</h3>
+          {% if report.admin_update %}
+            <p class="prewrap">{{ report.admin_update }}</p>
+          {% else %}
+            <p class="muted">There is no team update yet. Check back here for progress.</p>
+          {% endif %}
+          </div>
+        </div>
+      </article>
     </div>
-  </article>
+
+    <aside class="detail-aside">
+      <article class="content-card detail-facts">
+        <p class="eyebrow eyebrow-dark">At a glance</p>
+        <dl class="fact-list">
+          <div><dt>Location</dt><dd><span aria-hidden="true">⌖</span>{{ report.building }}, {{ report.room }}</dd></div>
+          <div><dt>Category</dt><dd><span aria-hidden="true">◈</span>{{ report.category }}</dd></div>
+          <div><dt>Submitted</dt><dd><span aria-hidden="true">◷</span><time datetime="{{ report.created_at.isoformat() }}">{{ report.created_at.strftime('%d %b %Y, %H:%M') }}</time></dd></div>
+          <div><dt>Last activity</dt><dd><span aria-hidden="true">↻</span><time datetime="{{ report.updated_at.isoformat() }}">{{ report.updated_at.strftime('%d %b %Y, %H:%M') }}</time></dd></div>
+        </dl>
+      </article>
+      <div class="detail-help"><span class="help-icon" aria-hidden="true">?</span><div><strong>Know another issue?</strong><p>Help us keep campus in good shape.</p><a href="{{ url_for('main.new_report') }}">Submit a report <span aria-hidden="true">→</span></a></div></div>
+    </aside>
+  </div>
 </section>
 {% endblock %}

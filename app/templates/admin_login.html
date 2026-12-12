@@ -1,18 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Admin login{% endblock %}
+{% block title %}Staff sign in{% endblock %}
 {% block content %}
-<section class="narrow login">
-  <h1>Maintenance admin</h1>
-  <p class="lead">Enter the admin password to manage reports.</p>
+<section class="login-layout">
+  <div class="login-intro">
+    <p class="eyebrow">Facilities team workspace</p>
+    <h1>Good work starts with a well-cared-for campus.</h1>
+    <p>Sign in to review incoming reports, share progress, and help keep campus moving.</p>
+    <div class="login-decoration" aria-hidden="true"><span>F</span><span class="login-decoration-dot"></span></div>
+  </div>
+  <div class="login-card">
+    <a class="breadcrumb login-back" href="{{ url_for('main.index') }}"><span aria-hidden="true">←</span> Back to campus reports</a>
+    <div class="login-card-heading"><span class="login-lock" aria-hidden="true">⌑</span><p class="eyebrow eyebrow-dark">Staff access</p><h2>Welcome back</h2><p>Use your administrator password to continue.</p></div>
 
-  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+    {% if error %}<div class="alert alert-error" role="alert"><span class="alert-symbol" aria-hidden="true">!</span>{{ error }}</div>{% endif %}
 
-  <form class="form card" method="post" novalidate>
-    <div class="field">
-      <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
-    </div>
-    <button class="btn btn-primary" type="submit">Log in</button>
-  </form>
+    <form class="form login-form" method="post" novalidate>
+      <div class="field">
+        <label for="password">Administrator password</label>
+        <div class="password-wrap">
+          <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+          <button class="password-toggle" type="button" data-password-toggle="password" aria-pressed="false">Show</button>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-large login-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
+    </form>
+    <p class="login-footnote"><span aria-hidden="true">◉</span> This area is for authorized facilities staff.</p>
+  </div>
 </section>
 {% endblock %}

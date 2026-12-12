@@ -1,42 +1,65 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status_badge, status_filter %}
-{% block title %}Admin dashboard{% endblock %}
+{% from "_macros.html" import status_badge, status_filter, stat_card %}
+{% block title %}Facilities dashboard{% endblock %}
 {% block content %}
-<h1>Admin dashboard</h1>
+<section class="admin-page">
+  <div class="admin-topline">
+    <div><p class="eyebrow eyebrow-dark">Facilities workspace</p><h1>Good morning, team.</h1><p class="page-lead">Here’s what’s happening across campus.</p></div>
+    <a class="btn btn-primary" href="{{ url_for('main.index') }}">View public reports <span aria-hidden="true">↗</span></a>
+  </div>
 
-<ul class="stats">
-  {% for s in statuses %}
-  <li class="stat"><span class="stat-num">{{ counts[s] }}</span><span class="stat-label">{{ s }}</span></li>
-  {% endfor %}
-</ul>
+  <div class="admin-layout">
+    <aside class="admin-sidebar">
+      <p class="sidebar-label">WORKSPACE</p>
+      <a class="sidebar-link is-active" href="{{ url_for('main.admin_dashboard') }}"><span aria-hidden="true">▦</span> Overview <span class="sidebar-arrow" aria-hidden="true">→</span></a>
+      <a class="sidebar-link" href="{{ url_for('main.admin_dashboard') }}#report-management"><span aria-hidden="true">▤</span> All reports</a>
+      <div class="sidebar-divider"></div>
+      <p class="sidebar-label">CAMPUS</p>
+      <a class="sidebar-link" href="{{ url_for('main.index') }}"><span aria-hidden="true">⌖</span> Public report feed</a>
+      <form class="sidebar-logout" method="post" action="{{ url_for('main.admin_logout') }}"><button class="sidebar-link" type="submit"><span aria-hidden="true">↗</span> Sign out</button></form>
+      <div class="sidebar-note"><span class="sidebar-note-mark" aria-hidden="true">✦</span><strong>Every fix matters.</strong><p>Thanks for making campus better, one report at a time.</p></div>
+    </aside>
 
-{{ status_filter('main.admin_dashboard', statuses, active_status) }}
+    <div class="admin-content">
+      <div class="admin-overview-heading"><div><p class="eyebrow eyebrow-dark">The overview</p><h2>Campus reports</h2></div><span class="updated-label"><span class="demo-dot"></span> Report overview</span></div>
 
-{% if reports %}
-<div class="table-wrap">
-  <table class="table">
-    <thead>
-      <tr><th>#</th><th>Title</th><th>Category</th><th>Location</th><th>Submitted</th><th>Status</th><th><span class="sr-only">Action</span></th></tr>
-    </thead>
-    <tbody>
-      {% for r in reports %}
-      <tr>
-        <td data-label="#">{{ r.id }}</td>
-        <td data-label="Title">{{ r.title }}</td>
-        <td data-label="Category">{{ r.category }}</td>
-        <td data-label="Location">{{ r.building }}, {{ r.room }}</td>
-        <td data-label="Submitted">{{ r.created_at.strftime('%d %b %Y') }}</td>
-        <td data-label="Status">{{ status_badge(r.status) }}</td>
-        <td><a class="btn btn-small" href="{{ url_for('main.admin_report', report_id=r.id) }}">Review</a></td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-{% else %}
-<div class="empty">
-  <h2>No reports to show</h2>
-  <p>{% if active_status %}No reports have the status “{{ active_status }}”.{% else %}Submitted reports will appear here.{% endif %}</p>
-</div>
-{% endif %}
+      <div class="stats-grid admin-stats" aria-label="Report statistics">
+        {{ stat_card('Total reports', counts['Pending'] + counts['In Progress'] + counts['Resolved'], 'total', '↗') }}
+        {{ stat_card('Pending', counts['Pending'], 'pending', '◷') }}
+        {{ stat_card('In progress', counts['In Progress'], 'progress', '↻') }}
+        {{ stat_card('Resolved', counts['Resolved'], 'resolved', '✓') }}
+      </div>
+
+      <section class="management-panel" id="report-management" aria-labelledby="management-title">
+        <div class="management-heading">
+          <div><h2 id="management-title">Report management</h2><p>Review and update maintenance requests.</p></div>
+          <label class="search-box search-box-compact" for="admin-search"><span class="search-icon" aria-hidden="true">⌕</span><input id="admin-search" type="search" placeholder="Search reports" autocomplete="off"><span class="sr-only">Search by title, category or location</span></label>
+        </div>
+        {{ status_filter('main.admin_dashboard', statuses, active_status) }}
+
+        {% if reports %}
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th scope="col">Report</th><th scope="col">Location</th><th scope="col">Submitted</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+            <tbody id="admin-report-list" data-search-list>
+              {% for r in reports %}
+              <tr data-searchable data-search="{{ r.title }} {{ r.category }} {{ r.building }} {{ r.room }} {{ r.status }}">
+                <td data-label="Report"><span class="table-report-title">{{ r.title }}</span><span class="table-report-category">{{ r.category }} · #{{ r.id }}</span></td>
+                <td data-label="Location"><span class="table-location">{{ r.building }}</span><span class="table-report-category">{{ r.room }}</span></td>
+                <td data-label="Submitted"><time datetime="{{ r.created_at.isoformat() }}">{{ r.created_at.strftime('%d %b %Y') }}</time></td>
+                <td data-label="Status">{{ status_badge(r.status) }}</td>
+                <td data-label="Action"><a class="btn btn-small" href="{{ url_for('main.admin_report', report_id=r.id) }}">Review <span aria-hidden="true">→</span></a></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="search-empty" data-search-empty hidden>No reports match your search. Try another term.</p>
+        {% else %}
+        <div class="empty-state empty-admin"><span class="empty-icon" aria-hidden="true">✓</span><p class="eyebrow eyebrow-dark">All clear</p><h3>No reports to show</h3><p>{% if active_status %}No reports currently have this status.{% else %}New campus maintenance reports will appear here.{% endif %}</p></div>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</section>
 {% endblock %}

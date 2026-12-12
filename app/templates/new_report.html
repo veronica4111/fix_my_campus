@@ -1,65 +1,118 @@
 {% extends "base.html" %}
-{% block title %}Submit a report{% endblock %}
+{% block title %}Report an issue{% endblock %}
 {% block content %}
-<section class="narrow">
-  <h1>Submit a maintenance report</h1>
-  <p class="lead">Describe the problem and where it is. Fields marked * are required.</p>
+<div class="page-heading form-heading">
+  <a class="breadcrumb" href="{{ url_for('main.index') }}"><span aria-hidden="true">←</span> Campus reports</a>
+  <p class="eyebrow eyebrow-dark">Help make campus better</p>
+  <h1>Tell us what needs fixing.</h1>
+  <p class="page-lead">A few details help the facilities team find the issue and get the right people on it.</p>
+</div>
 
-  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+<div class="form-layout">
+  <form id="report-form" class="form form-card" method="post" enctype="multipart/form-data" novalidate>
+    <div class="form-card-heading">
+      <span class="form-step">01</span>
+      <div><h2>Issue details</h2><p>Fields marked <span class="required-mark">*</span> are required.</p></div>
+    </div>
 
-  <form id="report-form" class="form card" method="post" enctype="multipart/form-data" novalidate>
+    {% if error %}<div class="alert alert-error" role="alert"><span class="alert-symbol" aria-hidden="true">!</span>{{ error }}</div>{% endif %}
+
     <div class="field">
-      <label for="title">Title *</label>
+      <label for="title">What needs attention? <span class="required-mark">*</span></label>
       <input id="title" name="title" type="text" minlength="5" maxlength="120" required
-             placeholder="e.g. Projector not working" value="{{ form.get('title', '') }}">
-      <p class="error-msg" data-error-for="title"></p>
+             placeholder="e.g. Projector not working" value="{{ form.get('title', '') }}" aria-describedby="title-error">
+      <p class="error-msg" id="title-error" data-error-for="title"></p>
     </div>
 
     <div class="field">
-      <label for="description">Description *</label>
+      <label for="description">Describe the issue <span class="required-mark">*</span></label>
       <textarea id="description" name="description" rows="5" minlength="10" maxlength="1000" required
-                placeholder="What is wrong, and since when?">{{ form.get('description', '') }}</textarea>
-      <p class="hint"><span id="desc-count">0</span>/1000</p>
-      <p class="error-msg" data-error-for="description"></p>
+                placeholder="What is happening, and when did you first notice it?" aria-describedby="description-hint description-error">{{ form.get('description', '') }}</textarea>
+      <div class="field-foot"><p class="hint" id="description-hint">Share anything that could help us locate or understand the problem.</p><span class="character-count"><span id="desc-count">0</span>/1000</span></div>
+      <p class="error-msg" id="description-error" data-error-for="description"></p>
+    </div>
+
+    <div class="form-divider"></div>
+    <div class="form-card-heading form-card-heading-small">
+      <span class="form-step">02</span>
+      <div><h2>Where is it?</h2><p>Help the team find their way there.</p></div>
     </div>
 
     <div class="field">
-      <label for="category">Category *</label>
-      <select id="category" name="category" required>
-        <option value="" disabled {{ 'selected' if not form.get('category') }}>Choose a category</option>
-        {% for c in categories %}
-        <option value="{{ c }}" {{ 'selected' if form.get('category') == c }}>{{ c }}</option>
-        {% endfor %}
-      </select>
-      <p class="error-msg" data-error-for="category"></p>
+      <label for="category">Type of issue <span class="required-mark">*</span></label>
+      <div class="select-wrap">
+        <select id="category" name="category" required aria-describedby="category-error">
+          <option value="" disabled {{ 'selected' if not form.get('category') }}>Choose a category</option>
+          {% for c in categories %}
+          <option value="{{ c }}" {{ 'selected' if form.get('category') == c }}>{{ c }}</option>
+          {% endfor %}
+        </select>
+        <span class="select-chevron" aria-hidden="true">⌄</span>
+      </div>
+      <p class="error-msg" id="category-error" data-error-for="category"></p>
     </div>
 
     <div class="field-row">
       <div class="field">
-        <label for="building">Building *</label>
+        <label for="building">Building <span class="required-mark">*</span></label>
         <input id="building" name="building" type="text" maxlength="60" required
-               placeholder="e.g. Building A" value="{{ form.get('building', '') }}">
-        <p class="error-msg" data-error-for="building"></p>
+               placeholder="e.g. Science Centre" value="{{ form.get('building', '') }}" aria-describedby="building-error">
+        <p class="error-msg" id="building-error" data-error-for="building"></p>
       </div>
       <div class="field">
-        <label for="room">Room *</label>
+        <label for="room">Room or area <span class="required-mark">*</span></label>
         <input id="room" name="room" type="text" maxlength="60" required
-               placeholder="e.g. 204" value="{{ form.get('room', '') }}">
-        <p class="error-msg" data-error-for="room"></p>
+               placeholder="e.g. Room 204" value="{{ form.get('room', '') }}" aria-describedby="room-error">
+        <p class="error-msg" id="room-error" data-error-for="room"></p>
       </div>
+    </div>
+
+    <div class="form-divider"></div>
+    <div class="form-card-heading form-card-heading-small">
+      <span class="form-step">03</span>
+      <div><h2>Add a photo <span class="optional-mark">Optional</span></h2><p>A picture can help us understand the issue faster.</p></div>
     </div>
 
     <div class="field">
-      <label for="image">Photo (optional)</label>
-      <input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
-      <p class="hint">JPG, PNG or WebP, up to 5 MB.</p>
-      <p class="error-msg" data-error-for="image"></p>
+      <div class="upload-zone" id="upload-zone">
+        <input class="upload-input" id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp"
+               aria-label="Choose an optional JPG, PNG or WebP photo" aria-describedby="image-hint image-error">
+        <div class="upload-content" id="upload-content">
+          <span class="upload-icon" aria-hidden="true">↑</span>
+          <span class="upload-title">Drop a photo here or <strong>browse files</strong></span>
+          <span class="upload-hint" id="image-hint">JPG, PNG or WebP · up to 5 MB</span>
+        </div>
+        <div class="upload-preview" id="upload-preview" hidden>
+          <img id="image-preview" alt="Preview of the selected issue photo">
+          <span class="preview-name" id="image-name"></span>
+          <button class="preview-remove" id="image-remove" type="button" aria-label="Remove selected photo">Remove</button>
+        </div>
+      </div>
+      <p class="error-msg" id="image-error" data-error-for="image"></p>
     </div>
 
-    <div class="actions">
-      <button id="submit-btn" class="btn btn-primary" type="submit">Submit report</button>
-      <a class="btn btn-ghost" href="{{ url_for('main.index') }}">Cancel</a>
+    <div class="form-actions">
+      <button id="submit-btn" class="btn btn-primary btn-large" type="submit">Send report <span aria-hidden="true">→</span></button>
+      <a class="btn btn-subtle" href="{{ url_for('main.index') }}">Cancel</a>
+      <p class="privacy-note"><span aria-hidden="true">⌑</span> Your report helps the campus team take action.</p>
     </div>
   </form>
-</section>
+
+  <aside class="form-aside">
+    <div class="aside-card aside-guidance">
+      <span class="aside-icon" aria-hidden="true">✦</span>
+      <p class="eyebrow eyebrow-dark">A little more detail goes a long way</p>
+      <h2>Help us get to the fix faster.</h2>
+      <p>Include a clear location and tell us what you have noticed. If it is safe to do so, a photo can be useful too.</p>
+    </div>
+    <div class="aside-card aside-steps">
+      <p class="eyebrow eyebrow-dark">What happens next?</p>
+      <ol class="mini-steps">
+        <li><span>1</span><div><strong>We receive your report</strong><small>Your issue is added to the campus list.</small></div></li>
+        <li><span>2</span><div><strong>The team reviews it</strong><small>Facilities staff assess the next steps.</small></div></li>
+        <li><span>3</span><div><strong>Follow the progress</strong><small>Check the report page for updates.</small></div></li>
+      </ol>
+    </div>
+  </aside>
+</div>
 {% endblock %}

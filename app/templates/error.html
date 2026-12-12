@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Error {{ code }}{% endblock %}
 {% block content %}
-<div class="empty">
+<section class="error-page">
+  <span class="error-mark" aria-hidden="true">!</span>
+  <p class="eyebrow eyebrow-dark">A small detour</p>
   <h1>{{ code }}</h1>
   <p>{{ message }}</p>
-  <a class="btn btn-primary" href="{{ url_for('main.index') }}">Back to reports</a>
-</div>
+  <a class="btn btn-primary" href="{{ url_for('main.index') }}">Back to campus reports <span aria-hidden="true">→</span></a>
+</section>
 {% endblock %}

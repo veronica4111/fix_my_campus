@@ -2,41 +2,42 @@
 {% from "_macros.html" import status_badge %}
 {% block title %}Review report #{{ report.id }}{% endblock %}
 {% block content %}
-<section class="narrow">
-  <p><a class="back" href="{{ url_for('main.admin_dashboard') }}">&larr; Dashboard</a></p>
+<section class="admin-review-page">
+  <a class="breadcrumb" href="{{ url_for('main.admin_dashboard') }}"><span aria-hidden="true">←</span> Facilities dashboard</a>
+  <div class="admin-review-heading"><div><p class="eyebrow eyebrow-dark">Report review · #{{ report.id }}</p><h1>{{ report.title }}</h1><p class="page-lead">{{ report.category }} <span aria-hidden="true">·</span> {{ report.building }}, {{ report.room }}</p></div>{{ status_badge(report.status) }}</div>
 
-  <article class="card">
-    <div class="report-top">
-      <h1>{{ report.title }}</h1>
-      {{ status_badge(report.status) }}
-    </div>
-    <p class="report-id">Report #{{ report.id }}</p>
-    <dl class="meta meta-grid">
-      <div><dt>Category</dt><dd>{{ report.category }}</dd></div>
-      <div><dt>Location</dt><dd>{{ report.building }}, {{ report.room }}</dd></div>
-      <div><dt>Submitted</dt><dd>{{ report.created_at.strftime('%d %b %Y, %H:%M') }}</dd></div>
-      <div><dt>Last updated</dt><dd>{{ report.updated_at.strftime('%d %b %Y, %H:%M') }}</dd></div>
-    </dl>
-    <h2>Description</h2>
-    <p class="prewrap">{{ report.description }}</p>
-    {% if report.image_url %}<img class="report-image" src="{{ report.image_url }}" alt="Photo attached to report {{ report.id }}">{% endif %}
-  </article>
+  <div class="review-layout">
+    <article class="content-card review-details">
+      <div class="content-card-heading"><div><p class="eyebrow eyebrow-dark">Request details</p><h2>About this issue</h2></div>{{ status_badge(report.status) }}</div>
+      <dl class="fact-list review-facts">
+        <div><dt>Location</dt><dd><span aria-hidden="true">⌖</span>{{ report.building }}, {{ report.room }}</dd></div>
+        <div><dt>Category</dt><dd><span aria-hidden="true">◈</span>{{ report.category }}</dd></div>
+        <div><dt>Submitted</dt><dd><span aria-hidden="true">◷</span><time datetime="{{ report.created_at.isoformat() }}">{{ report.created_at.strftime('%d %b %Y, %H:%M') }}</time></dd></div>
+        <div><dt>Last updated</dt><dd><span aria-hidden="true">↻</span><time datetime="{{ report.updated_at.isoformat() }}">{{ report.updated_at.strftime('%d %b %Y, %H:%M') }}</time></dd></div>
+      </dl>
+      <div class="form-divider"></div>
+      <h3 class="detail-subheading">Description from reporter</h3>
+      <p class="detail-description prewrap">{{ report.description }}</p>
+      {% if report.image_url %}<figure class="detail-figure"><img class="report-image" src="{{ report.image_url }}" alt="Photo attached to report {{ report.id }}"><figcaption>Photo attached to this report</figcaption></figure>{% endif %}
+    </article>
 
-  <form class="form card" method="post" id="status-form" novalidate>
-    <h2>Update status</h2>
-    {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
-    <div class="field">
-      <label for="status">Status</label>
-      <select id="status" name="status" required>
-        {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == report.status }}>{{ s }}</option>{% endfor %}
-      </select>
-    </div>
-    <div class="field">
-      <label for="admin_update">Short update for the reporter (optional)</label>
-      <textarea id="admin_update" name="admin_update" rows="3" maxlength="300">{{ report.admin_update or '' }}</textarea>
-      <p class="hint"><span id="note-count">0</span>/300</p>
-    </div>
-    <button id="status-btn" class="btn btn-primary" type="submit">Save update</button>
-  </form>
+    <form class="form content-card review-form" method="post" id="status-form" novalidate>
+      <p class="eyebrow eyebrow-dark">Facilities team</p>
+      <h2>Update this report</h2>
+      <p class="review-form-intro">Keep the reporter informed as work progresses.</p>
+      {% if error %}<div class="alert alert-error" role="alert"><span class="alert-symbol" aria-hidden="true">!</span>{{ error }}</div>{% endif %}
+      <div class="field">
+        <label for="status">Current status</label>
+        <div class="select-wrap"><select id="status" name="status" required>{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == report.status }}>{{ s }}</option>{% endfor %}</select><span class="select-chevron" aria-hidden="true">⌄</span></div>
+      </div>
+      <div class="field">
+        <label for="admin_update">Update for the reporter <span class="optional-mark">Optional</span></label>
+        <textarea id="admin_update" name="admin_update" rows="5" maxlength="300" placeholder="Share what is happening next…">{{ report.admin_update or '' }}</textarea>
+        <div class="field-foot"><span class="hint">This note is visible on the public report.</span><span class="character-count"><span id="note-count">0</span>/300</span></div>
+      </div>
+      <button id="status-btn" class="btn btn-primary btn-large" type="submit">Save update <span aria-hidden="true">→</span></button>
+      <a class="btn btn-subtle review-cancel" href="{{ url_for('main.admin_dashboard') }}">Cancel</a>
+    </form>
+  </div>
 </section>
 {% endblock %}

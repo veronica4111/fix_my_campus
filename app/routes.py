@@ -49,10 +49,12 @@ def healthz_db():
 def index():
     status = request.args.get("status", "")
     reports = repo().list_reports()
+    counts = {s: sum(1 for r in reports if r["status"] == s) for s in STATUSES}
+    counts["total"] = len(reports)
     if status in STATUSES:
         reports = [r for r in reports if r["status"] == status]
     return render_template("index.html", reports=reports, statuses=STATUSES,
-                           active_status=status)
+                           active_status=status, counts=counts)
 
 
 @bp.route("/reports/new", methods=["GET", "POST"])

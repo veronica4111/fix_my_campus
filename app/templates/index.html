@@ -1,40 +1,89 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status_badge, status_filter %}
+{% from "_macros.html" import status_badge, status_filter, stat_card %}
 {% block title %}Reports{% endblock %}
 {% block content %}
-<section class="hero">
-  <div>
-    <h1>Campus maintenance reports</h1>
-    <p class="lead">See what has been reported around campus and follow each fix from Pending to Resolved.</p>
+<section class="hero-panel" aria-labelledby="hero-title">
+  <div class="hero-copy">
+    <p class="eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> A campus that works for everyone</p>
+    <h1 id="hero-title">A better campus<br><span>starts with you.</span></h1>
+    <p class="hero-description">Something needs attention? Let us know. Report a maintenance issue and follow every update, from first note to final fix.</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary btn-large" href="{{ url_for('main.new_report') }}">Report an issue <span aria-hidden="true">↗</span></a>
+      <a class="btn btn-hero-secondary" href="#reports">Track campus reports <span aria-hidden="true">↓</span></a>
+    </div>
+    <div class="hero-assurance"><span class="assurance-icon" aria-hidden="true">✓</span><span>Every report helps make campus a better place.</span></div>
   </div>
-  <a class="btn btn-primary" href="{{ url_for('main.new_report') }}">Report a problem</a>
+  <div class="hero-visual" aria-hidden="true">
+    <div class="visual-orbit orbit-one"></div><div class="visual-orbit orbit-two"></div>
+    <div class="visual-building">
+      <div class="building-sun"></div>
+      <svg viewBox="0 0 340 270" role="presentation">
+        <path class="building-ground" d="M16 231h310"/>
+        <path class="building-back" d="m63 105 85-47 84 47v126H63z"/>
+        <path class="building-front" d="m148 83 92-51 88 51v148H148z"/>
+        <path class="building-roof" d="m138 84 102-59 101 59M52 108l96-53 96 53"/>
+        <path class="building-detail" d="M178 105h31v35h-31zm53 0h31v35h-31zm-53 55h31v35h-31zm53 0h31v35h-31zm-77 71h55v-48h-55zm108 0h37v-34h-37z"/>
+        <path class="building-door" d="M247 231v-48h32v48"/>
+        <path class="building-ground" d="M120 231v-9h9v9m-71 0v-8h8v8"/>
+      </svg>
+      <div class="visual-tag tag-update"><span class="tag-pulse"></span><span><strong>On campus</strong><small>Small fixes, lasting impact</small></span></div>
+      <div class="visual-tag tag-community"><span class="tag-avatar">+</span><span><strong>Better, together</strong><small>Your voice moves things forward</small></span></div>
+    </div>
+    <span class="visual-spark spark-one">✳</span><span class="visual-spark spark-two">✦</span>
+  </div>
 </section>
 
-{{ status_filter('main.index', statuses, active_status) }}
+<section class="stats-grid" aria-label="Campus report statistics">
+  {{ stat_card('Total reports', counts.total, 'total', '↗') }}
+  {{ stat_card('Pending', counts['Pending'], 'pending', '◷') }}
+  {{ stat_card('In progress', counts['In Progress'], 'progress', '↻') }}
+  {{ stat_card('Resolved', counts['Resolved'], 'resolved', '✓') }}
+</section>
 
-{% if reports %}
-<ul class="report-list">
+<section class="reports-section" id="reports" aria-labelledby="reports-title">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow eyebrow-dark">The campus pulse</p>
+      <h2 id="reports-title">Reports from your community</h2>
+      <p class="section-subtitle">See what needs attention and follow the progress.</p>
+    </div>
+    <label class="search-box" for="report-search">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input id="report-search" type="search" placeholder="Search reports" autocomplete="off">
+      <span class="sr-only">Search reports by title, category or location</span>
+    </label>
+  </div>
+
+  {{ status_filter('main.index', statuses, active_status) }}
+
+  {% if reports %}
+  <div class="report-list" id="report-list" data-search-list>
   {% for r in reports %}
-  <li class="report-card">
-    <a class="report-link" href="{{ url_for('main.report_detail', report_id=r.id) }}">
+  <article class="report-card" data-searchable data-search="{{ r.title }} {{ r.category }} {{ r.building }} {{ r.room }} {{ r.status }}">
+    <div class="report-card-accent"></div>
+    <div class="report-card-body">
       <div class="report-top">
-        <h2>{{ r.title }}</h2>
+        <div class="report-title-wrap"><span class="report-category">{{ r.category }}</span><h3>{{ r.title }}</h3></div>
         {{ status_badge(r.status) }}
       </div>
-      <dl class="meta">
-        <div><dt>Category</dt><dd>{{ r.category }}</dd></div>
-        <div><dt>Location</dt><dd>{{ r.building }}, {{ r.room }}</dd></div>
-        <div><dt>Submitted</dt><dd><time datetime="{{ r.created_at.isoformat() }}">{{ r.created_at.strftime('%d %b %Y') }}</time></dd></div>
+      <dl class="report-meta">
+        <div><dt>Location</dt><dd><span aria-hidden="true">⌖</span>{{ r.building }}, {{ r.room }}</dd></div>
+        <div><dt>Reported</dt><dd><span aria-hidden="true">◷</span><time datetime="{{ r.created_at.isoformat() }}">{{ r.created_at.strftime('%d %b %Y') }}</time></dd></div>
       </dl>
-    </a>
-  </li>
+      <a class="report-card-link" href="{{ url_for('main.report_detail', report_id=r.id) }}">View report <span aria-hidden="true">→</span></a>
+    </div>
+  </article>
   {% endfor %}
-</ul>
-{% else %}
-<div class="empty">
-  <h2>No reports {% if active_status %}with status “{{ active_status }}”{% else %}yet{% endif %}</h2>
-  <p>{% if active_status %}Try another filter, or {% endif %}Spotted something that needs fixing? Let the maintenance team know.</p>
-  <a class="btn btn-primary" href="{{ url_for('main.new_report') }}">Submit the first report</a>
-</div>
-{% endif %}
+  </div>
+  <p class="search-empty" data-search-empty hidden>No reports match your search. Try another word or clear your search.</p>
+  {% else %}
+  <div class="empty-state">
+    <span class="empty-icon" aria-hidden="true">⌕</span>
+    <p class="eyebrow eyebrow-dark">Nothing to see here</p>
+    <h3>No reports {% if active_status %}with this status{% else %}just yet{% endif %}</h3>
+    <p>{% if active_status %}Try another filter, or {% endif %}If you have spotted something that needs attention, let the campus team know.</p>
+    <a class="btn btn-primary" href="{{ url_for('main.new_report') }}">Be the first to report</a>
+  </div>
+  {% endif %}
+</section>
 {% endblock %}

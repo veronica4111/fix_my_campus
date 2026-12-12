@@ -3,10 +3,17 @@
 {% endmacro %}
 
 {% macro status_filter(endpoint, statuses, active) %}
-  <nav class="filters" aria-label="Filter by status">
-    <a href="{{ url_for(endpoint) }}" class="chip {{ 'is-active' if not active }}">All</a>
+  <nav class="filters" aria-label="Filter reports by status">
+    <a href="{{ url_for(endpoint) }}" class="filter-chip {{ 'is-active' if not active }}" {% if not active %}aria-current="page"{% endif %}>All reports</a>
     {% for s in statuses %}
-      <a href="{{ url_for(endpoint, status=s) }}" class="chip {{ 'is-active' if active == s }}">{{ s }}</a>
+      <a href="{{ url_for(endpoint, status=s) }}" class="filter-chip {{ 'is-active' if active == s }}" {% if active == s %}aria-current="page"{% endif %}>{{ s }}</a>
     {% endfor %}
   </nav>
+{% endmacro %}
+
+{% macro stat_card(label, value, tone, icon) %}
+  <article class="stat-card stat-{{ tone }}">
+    <div class="stat-card-top"><span class="stat-icon" aria-hidden="true">{{ icon }}</span><span class="stat-label">{{ label }}</span></div>
+    <strong class="stat-value">{{ value }}</strong>
+  </article>
 {% endmacro %}
