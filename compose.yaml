@@ -9,6 +9,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      APP_ENV: ${APP_ENV:-production}
       MYSQL_HOST: db            # Compose service name, resolved on the private network
       MYSQL_PORT: ${MYSQL_PORT:-3306}
       MYSQL_DATABASE: ${MYSQL_DATABASE:?set MYSQL_DATABASE in .env}
@@ -33,6 +34,7 @@ services:
     volumes:
       # Local dev: ./mysql_data. EC2: MYSQL_DATA_PATH=/data/mysql (EBS), owned by UID 999.
       - ${MYSQL_DATA_PATH:-./mysql_data}:/var/lib/mysql
+      - ./database/init:/docker-entrypoint-initdb.d:ro
     # No "ports:" on purpose: 3306 is reachable only from other containers on "internal".
     expose:
       - "3306"

@@ -70,7 +70,7 @@
         <div><dt>Location</dt><dd><span aria-hidden="true">⌖</span>{{ r.building }}, {{ r.room }}</dd></div>
         <div><dt>Reported</dt><dd><span aria-hidden="true">◷</span><time datetime="{{ r.created_at.isoformat() }}">{{ r.created_at.strftime('%d %b %Y') }}</time></dd></div>
       </dl>
-      <a class="report-card-link" href="{{ url_for('main.report_detail', report_id=r.id) }}">View report <span aria-hidden="true">→</span></a>
+      <a class="report-card-link" href="{{ url_for('main.report_detail', tracking_code=r.tracking_code) }}">View report <span aria-hidden="true">→</span></a>
     </div>
   </article>
   {% endfor %}

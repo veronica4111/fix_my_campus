@@ -7,7 +7,7 @@ from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
 
 from .db import check_connection
 from .demo_data import CATEGORIES, STATUSES
-from .repository import RepositoryNotImplemented
+from .repository import RepositoryError, RepositoryNotImplemented
 
 bp = Blueprint("main", __name__)
 
@@ -61,26 +61,31 @@ def index():
 def new_report():
     form = {}
     error = None
+    categories = [row["name"] for row in repo().get_categories()]
     if request.method == "POST":
         form = {k: request.form.get(k, "").strip()
                 for k in ("title", "description", "category", "building", "room")}
         image = request.files.get("image")
-        error = validate_report(form, image)
+        error = validate_report(form, image, categories)
         if not error:
             try:
                 report = repo().create_report(form, image if image and image.filename else None)
-                return redirect(url_for("main.report_detail", report_id=report["id"], submitted=1))
+                if image and image.filename:
+                    flash("Your report was saved, but its photo was not stored. Photo storage is not available yet.")
+                return redirect(url_for("main.report_detail", tracking_code=report["tracking_code"], submitted=1))
             except RepositoryNotImplemented as exc:
                 error = f"Your report was NOT saved. {exc}"
-    return render_template("new_report.html", categories=CATEGORIES, form=form, error=error)
+            except RepositoryError as exc:
+                error = str(exc)
+    return render_template("new_report.html", categories=categories, form=form, error=error)
 
 
-def validate_report(form, image):
+def validate_report(form, image, categories=None):
     if len(form["title"]) < 5:
         return "Title must be at least 5 characters."
     if len(form["description"]) < 10:
         return "Description must be at least 10 characters."
-    if form["category"] not in CATEGORIES:
+    if form["category"] not in (CATEGORIES if categories is None else categories):
         return "Choose a category."
     if not form["building"] or not form["room"]:
         return "Building and room are required."
@@ -89,9 +94,9 @@ def validate_report(form, image):
     return None
 
 
-@bp.get("/reports/<int:report_id>")
-def report_detail(report_id):
-    report = repo().get_report(report_id)
+@bp.get("/reports/<tracking_code>")
+def report_detail(tracking_code):
+    report = repo().get_report_by_tracking_code(tracking_code)
     if report is None:
         abort(404)
     return render_template("report_detail.html", report=report,
@@ -151,12 +156,18 @@ def admin_report(report_id):
             error = "Update must be 300 characters or fewer."
         else:
             try:
-                repo().update_status(report_id, status, note)
+                updated = repo().update_status(report_id, status, note)
+                if updated is None:
+                    abort(404)
                 flash("Status updated.")
                 return redirect(url_for("main.admin_report", report_id=report_id))
             except RepositoryNotImplemented as exc:
                 error = f"Status was NOT changed. {exc}"
-    return render_template("admin_report.html", report=report, statuses=STATUSES, error=error)
+            except RepositoryError as exc:
+                error = str(exc)
+    history = repo().list_status_updates(report_id)
+    return render_template("admin_report.html", report=report, statuses=STATUSES, error=error,
+                           history=history or [])
 
 
 @bp.app_errorhandler(404)
@@ -167,3 +178,9 @@ def not_found(_):
 @bp.app_errorhandler(413)
 def too_large(_):
     return render_template("error.html", code=413, message="That upload is too large (5 MB max)."), 413
+
+
+@bp.app_errorhandler(RepositoryError)
+def repository_unavailable(error):
+    """Turn uncaught storage failures into a clear service-unavailable page."""
+    return render_template("error.html", code=503, message=str(error)), 503

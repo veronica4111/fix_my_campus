@@ -11,7 +11,7 @@
 
   <div class="detail-heading">
     <div>
-      <p class="eyebrow eyebrow-dark">Maintenance report <span class="report-number">#{{ report.id }}</span></p>
+      <p class="eyebrow eyebrow-dark">Maintenance report <span class="report-number">Tracking {{ report.tracking_code }}</span></p>
       <h1>{{ report.title }}</h1>
       <p class="detail-category">{{ report.category }} <span aria-hidden="true">·</span> {{ report.building }}, {{ report.room }}</p>
     </div>
@@ -24,7 +24,7 @@
         <div class="content-card-heading"><div><p class="eyebrow eyebrow-dark">The issue</p><h2>What was reported</h2></div><span class="detail-card-icon" aria-hidden="true">↗</span></div>
         <p class="detail-description prewrap">{{ report.description }}</p>
         {% if report.image_url %}
-        <figure class="detail-figure"><img class="report-image" src="{{ report.image_url }}" alt="Photo attached to report {{ report.id }}"><figcaption>Photo attached to this report</figcaption></figure>
+        <figure class="detail-figure"><img class="report-image" src="{{ report.image_url }}" alt="Photo attached to this report"><figcaption>Photo attached to this report</figcaption></figure>
         {% endif %}
       </article>
 

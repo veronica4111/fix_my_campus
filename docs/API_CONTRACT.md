@@ -1,74 +1,146 @@
-# Backend contract (not implemented yet)
+# FixMyCampus data and API contract
 
-The frontend reads and writes reports only through `app/repository.py`. Today it
-ships a read-only `DemoRepository` (synthetic data). The backend owner replaces it
-with a MySQL-backed class exposing the same four methods and returns it from
-`get_repository()`. Nothing below exists as a working backend yet.
+This document describes the current Flask pages and the three-table MySQL repository. The
+existing server-rendered frontend remains the application interface; this work does not add a
+separate JSON API.
 
-## Repository methods
+## Data model
 
-| Method | Used by | Status |
-|---|---|---|
-| `list_reports() -> list[dict]` | `/`, `/admin` | Demo data only |
-| `get_report(id) -> dict or None` | `/reports/<id>`, `/admin/reports/<id>` | Demo data only |
-| `create_report(data, image) -> dict` | `POST /reports/new` | **Not implemented** (raises `RepositoryNotImplemented`) |
-| `update_status(id, status, admin_update) -> dict` | `POST /admin/reports/<id>` | **Not implemented** (raises `RepositoryNotImplemented`) |
+The only SQL initialization script is `database/init/001_create_report_schema.sql`. Compose
+mounts `./database/init` read-only at `/docker-entrypoint-initdb.d`. MySQL executes init files
+only when it initializes an empty data directory. Mounting this script does not alter or
+migrate an existing database.
 
-Report dict fields the templates expect:
+### `categories`
 
-```
-id (int), title, description, category, building, room,
-status ("Pending" | "In Progress" | "Resolved"),
-admin_update (str or None), image_url (str or None, presigned S3 URL),
-created_at (datetime), updated_at (datetime)
-```
+- `id INT AUTO_INCREMENT PRIMARY KEY`
+- `name VARCHAR(60) NOT NULL UNIQUE`
+- Initialization seeds Electricity, Furniture, Air Conditioning, Cleaning, and Other using
+  `INSERT IGNORE`.
+- Categories are stored as rows, so additions do not require altering an ENUM. The report form
+  loads current names using `get_categories()`.
 
-Allowed categories: Electricity, Furniture, Air Conditioning, Cleaning, Other.
+### `reports`
 
-## Suggested MySQL table
+- Internal `id INT AUTO_INCREMENT PRIMARY KEY`; used for database relationships and admin-only
+  review routes.
+- `tracking_code VARCHAR(32) NOT NULL UNIQUE`; generated with `secrets.token_urlsafe(18)`.
+  Public report lookup uses this random code, never the sequential internal ID.
+- `title`, `description`, `building`, and `room` keep the existing report data and length limits.
+- `category_id` references `categories.id`; report queries join `categories.name AS category`
+  so the existing template/API field remains `category`.
+- `status` is ENUM Pending, In Progress, or Resolved, defaulting to Pending.
+- `image_key` is nullable and reserved for future S3 integration.
+- `created_at` and `updated_at` use MySQL timestamp defaults and update behavior.
+- `resolved_at` is set when a report becomes Resolved and cleared when it changes to another
+  status. Repeated Resolved updates preserve the first resolution timestamp until reopened.
+- Indexes support `category_id`, default newest-first `(created_at, id)` ordering, and
+  status/newest filtering.
 
-```sql
-CREATE TABLE reports (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  title VARCHAR(120) NOT NULL,
-  description TEXT NOT NULL,
-  category ENUM('Electricity','Furniture','Air Conditioning','Cleaning','Other') NOT NULL,
-  building VARCHAR(60) NOT NULL,
-  room VARCHAR(60) NOT NULL,
-  status ENUM('Pending','In Progress','Resolved') NOT NULL DEFAULT 'Pending',
-  admin_update VARCHAR(300) NULL,
-  image_key VARCHAR(255) NULL,          -- S3 object key, not a URL
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
-```
+### `report_updates`
 
-## S3 integration (backend work, not done here)
+- Each row references `reports.id` and records a status, nullable `admin_comment`, and
+  `created_at` timestamp.
+- `(report_id, created_at, id)` is indexed for ordered history reads.
+- A new report gets a Pending history entry. Every status change appends another row, including
+  updates with no comment. Earlier comments are retained.
+- The repository returns the latest non-empty comment as `admin_update`, preserving the field
+  used by the current public and admin templates.
+- The admin review page displays the stored status history.
 
-- Bucket is private and versioned (prepared by the storage team). Do not create another.
-- `create_report`: if an image is supplied, upload it with `boto3` using the EC2 instance
-  profile (no access keys), store only the object key, and keep `image_key` in MySQL.
-- `get_report` / `list_reports`: turn `image_key` into a short-lived presigned GET URL and
-  return it as `image_url`.
-- Needs `boto3` in `requirements.txt` and `S3_BUCKET` / `AWS_REGION` in `.env` (placeholders
-  are commented in `.env.example`).
-- Server-side image validation (type, size) is still required; the 5 MB cap and
-  JPG/PNG/WebP check in `routes.py` are a starting point.
+## Repository methods and response shape
 
-## Already working in Flask (small, flagged for approval)
+| Method | Contract |
+|---|---|
+| `get_categories()` | List category rows (`id`, `name`) ordered by name. |
+| `list_reports()` | Return report dictionaries newest first. |
+| `get_report(id)` | Internal-ID lookup for admin pages; return `None` if absent. |
+| `get_report_by_tracking_code(code)` | Public lookup; return `None` if absent. |
+| `create_report(data, image=None)` | Insert a Pending report plus initial history atomically; return its report dictionary and generated tracking code. Image bytes are not stored. |
+| `update_status(id, status, admin_update)` | Update current status and resolution timestamp, append history atomically, and return the refreshed report or `None` if missing. |
+| `list_status_updates(id)` | Return history newest first, or `None` for a missing report. |
 
-- `GET /healthz`: liveness (used by the Docker health check).
-- `GET /healthz/db`: runs `SELECT 1` against MySQL using the Compose environment.
-- `POST /admin/login`: compares the password with `ADMIN_PASSWORD` (constant-time) and sets a
-  signed session cookie. No hashing or user accounts, per the proposal.
-- Admin routes redirect to login unless that session flag is set, so only the admin can reach the
-  status form. Once `update_status` is implemented, that is the only code path that changes status.
+Report dictionaries retain the fields used by existing pages: `id`, `title`, `description`,
+`category`, `building`, `room`, `status`, `admin_update`, `image_url`, `created_at`, and
+`updated_at`. They also include repository/schema details such as `tracking_code`, `category_id`,
+`image_key`, and `resolved_at`. `image_url` is `None` until S3 integration exists. MySQL datetime
+values remain Python `datetime` values for Jinja formatting.
 
-## Optional JSON API (not required by the current UI)
+All user-provided SQL values are bound parameters. The repository uses PyMySQL dictionary rows,
+closes connections/cursors with context managers, explicitly rolls back failed write
+transactions, and commits report/history pairs together. Driver exceptions are converted to
+sanitized `RepositoryError` messages; credentials are not returned to routes or users.
 
-If the team prefers a JSON API for later, suggested shapes:
+## Flask routes and error behavior
 
-- `GET /api/reports` -> `200 [ {report} ]`
-- `GET /api/reports/<id>` -> `200 {report}` or `404`
-- `POST /api/reports` (multipart: title, description, category, building, room, image?) -> `201 {report}` or `400 {error}`
-- `PATCH /api/reports/<id>/status` (admin only; JSON `{status, admin_update}`) -> `200 {report}`, `400`, `401`
+| Route | Behavior |
+|---|---|
+| `GET /` | Lists reports, status counts, and filters using the existing page. |
+| `GET, POST /reports/new` | Loads categories, validates existing form fields, creates a Pending report, then redirects to its tracking-code URL. A supplied image is not stored and a notice explains this. |
+| `GET /reports/<tracking_code>` | Public tracking-code lookup; missing reports receive the existing 404 page. Sequential IDs are not a public lookup mechanism. |
+| `GET /admin/login`, `POST /admin/login` | Existing `ADMIN_PASSWORD` session login. |
+| `GET /admin` | Authenticated report dashboard. |
+| `GET, POST /admin/reports/<report_id>` | Authenticated internal-ID review and status change; displays append-only status history. |
+| `GET /healthz` | Liveness only; does not access MySQL. |
+| `GET /healthz/db` | Runs `SELECT 1`; returns 200 when connected and 503 otherwise. |
+
+`RepositoryError` from read operations is rendered as a clear HTTP 503 page. Write errors are
+shown in the corresponding form and do not produce success messages. A genuinely absent report
+continues to produce HTTP 404. The database error detail returned by `/healthz/db` is limited
+to an exception class name and does not reveal credentials.
+
+The existing input rules remain: title at least five characters, description at least ten,
+category selected from the database list, building and room required, supported optional image
+MIME types, 5 MB request cap, and admin comments up to 300 characters. No new authentication
+system or users table has been added.
+
+## Environment and repository selection
+
+- When `MYSQL_DATABASE` is set, the app selects `MySQLRepository`. A connection/query failure
+  never triggers a fallback to demo records.
+- In `APP_ENV=production`, missing `MYSQL_DATABASE` prevents app startup with a clear
+  configuration error. Production never permits demo fallback, even if `DEMO_MODE=true`.
+- Partial `MYSQL_*` configuration without `MYSQL_DATABASE` also fails clearly.
+- With no MySQL variables, `APP_ENV=development` or `APP_ENV=test` selects read-only demo
+  records. `DEMO_MODE=true` can explicitly enable preview in a non-production environment with
+  another `APP_ENV` value.
+- Compose defaults the Flask service to `APP_ENV=production`; `.env.example` also sets
+  production. MySQL settings and passwords remain environment-driven.
+
+The connection factory uses `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, and
+`MYSQL_PASSWORD`; connection, read, and write timeouts are applied. It uses PyMySQL only and
+introduces no ORM.
+
+## Compose, initialization, and data safety
+
+- Flask and MySQL remain separate services on the existing private Compose network.
+- Compose publishes only the Flask port. MySQL has no host `ports` mapping; `expose: 3306` is
+  private service-to-service access.
+- The existing `${MYSQL_DATA_PATH:-./mysql_data}:/var/lib/mysql` bind mount is preserved for
+  local development or EC2 EBS.
+- The sole initialization mount is `./database/init:/docker-entrypoint-initdb.d:ro`.
+- Init SQL runs only for a new empty MySQL data directory. There is no migration of an existing
+  single-table or other schema in this implementation. Existing data must not be deleted or
+  reset to force initialization; schema migration needs a separately planned procedure.
+
+## Image and AWS scope
+
+S3 upload and presigned URL generation are not implemented. The app does not store local paths,
+fake URLs, image bytes, AWS keys, or S3 objects. `image_key` is retained for future work. No AWS
+infrastructure, VPC, networking, or EC2 resources are created or changed by this application
+change. On EC2, the existing instance profile can be used when S3 work is implemented later.
+
+## Verification record
+
+The current local verification ran 11 tests from `tests/test_repository.py`, using a SQL-aware
+fake PyMySQL connection. Coverage includes category retrieval; report insert and generated code;
+tracking-code lookup; status history and latest-comment behavior; missing reports; SQL parameter
+binding; production configuration failure; no demo fallback after connection failure; category
+retrieval failure returning 503; rollback when either history insert fails; and `resolved_at`
+set/clear behavior. Python compilation, Flask smoke checks, Compose config rendering with
+placeholders, and `git diff --check` also passed.
+
+The tests do not exercise a real MySQL server. Live schema initialization, SQL compatibility,
+actual database transaction rollback, successful `/healthz/db`, Docker build/start, container
+health checks, and persistence across restarts remain to be run in an environment with Docker
+and MySQL available.

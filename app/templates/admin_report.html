@@ -39,5 +39,15 @@
       <a class="btn btn-subtle review-cancel" href="{{ url_for('main.admin_dashboard') }}">Cancel</a>
     </form>
   </div>
+  {% if history %}
+  <section class="content-card" aria-label="Status history">
+    <h2>Status history</h2>
+    <ol>
+      {% for update in history %}
+      <li><strong>{{ update.status }}</strong> · {{ update.created_at.strftime('%d %b %Y, %H:%M') }}{% if update.admin_comment %}<p class="prewrap">{{ update.admin_comment }}</p>{% endif %}</li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
 </section>
 {% endblock %}
