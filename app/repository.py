@@ -3,9 +3,13 @@ from __future__ import annotations
 
 import os
 import secrets
+import logging
 
 from .db import connect
 from .demo_data import CATEGORIES, DEMO_REPORTS
+from . import storage
+
+logger = logging.getLogger(__name__)
 
 
 class RepositoryNotImplemented(NotImplementedError):
@@ -99,7 +103,13 @@ class MySQLRepository:
         return self._run(query, "Reports are temporarily unavailable. Please try again later.")
 
     def create_report(self, data, image=None):
-        # No local paths or placeholder URLs are stored; S3 integration is pending.
+        image_key = None
+        if image is not None and storage.is_configured():
+            try:
+                image_key = storage.upload_report_image(image)
+            except Exception:
+                logger.exception("Could not upload report photo; saving report without it")
+
         def query():
             tracking_code = secrets.token_urlsafe(18)
             with connect() as connection:
@@ -110,9 +120,9 @@ class MySQLRepository:
                         if category is None:
                             raise RepositoryError("Choose a valid report category.")
                         cursor.execute(
-                            "INSERT INTO reports (tracking_code, title, description, category_id, building, room, status) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                            "INSERT INTO reports (tracking_code, title, description, category_id, building, room, status, image_key) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                             (tracking_code, data["title"], data["description"], category["id"],
-                             data["building"], data["room"], "Pending"),
+                             data["building"], data["room"], "Pending", image_key),
                         )
                         report_id = cursor.lastrowid
                         cursor.execute(
@@ -122,6 +132,8 @@ class MySQLRepository:
                     connection.commit()
                 except Exception:
                     connection.rollback()
+                    if image_key:
+                        storage.delete_object(image_key)
                     raise
             report = self.get_report_by_tracking_code(tracking_code)
             if report is None:

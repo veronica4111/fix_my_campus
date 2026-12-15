@@ -2,7 +2,8 @@
 
 FixMyCampus is a Flask web application for reporting campus maintenance issues, following
 their status, and letting an authenticated facilities admin record progress. It uses MySQL for
-report data and history. S3 image upload is planned but not implemented.
+report data and history. Report photos can be stored in S3 and displayed through presigned URLs;
+this integration has not yet been verified on EC2.
 
 ## Project components
 
@@ -154,7 +155,7 @@ variables into containers rather than baking credentials into the image.
 | `ADMIN_PASSWORD` | Required existing admin login password. |
 | `SECRET_KEY` | Required in Compose to sign Flask session cookies. |
 | `APP_PORT` | Host port mapped to the container's port 8000. Use `8080` for local development (`http://localhost:8080/`) and `80` on EC2 to match the security-group HTTP 80 rule; Compose defaults to 80. The container always listens on port 8000. |
-| `S3_BUCKET`, `AWS_REGION` | Commented placeholders only; currently unused because S3 is not implemented. |
+| `S3_BUCKET`, `AWS_REGION` | Optional S3 photo storage settings. Leave `S3_BUCKET` unset to disable uploads; on EC2, boto3 uses the instance profile credentials. |
 
 If `MYSQL_DATABASE` exists, the app selects MySQL and will not fall back to demo data if the
 database is unavailable. In production, missing database configuration prevents startup.
@@ -162,7 +163,7 @@ database is unavailable. In production, missing database configuration prevents 
 are present. Partial MySQL configuration is an error rather than a reason to show demo data.
 
 Never put AWS credentials in `.env`. The EC2 instance uses the Learner Lab LabInstanceProfile
-(LabRole); this application currently performs no AWS API calls.
+(LabRole); boto3 uses its default credential chain, including the instance profile on EC2.
 
 ## Run locally with Docker Compose
 
@@ -287,9 +288,9 @@ reports:
   recovery and presigned URL access were tested. Same report.
 
 The Docker Compose stack has **not yet been deployed and verified on the EC2 instance**, including
-the MySQL bind mount at `/data/mysql`. S3 image upload is **not implemented in the application**:
-`boto3` is absent from `requirements.txt`, and `S3_BUCKET` and `AWS_REGION` are placeholders that
-are currently unused.
+the MySQL bind mount at `/data/mysql`. S3 image upload and presigned URL display are implemented,
+but **have not yet been verified on EC2**. Configure `S3_BUCKET` and `AWS_REGION` in the existing
+EC2 `.env`; boto3 uses the instance profile and no static AWS keys should be configured.
 
 For EC2 deployment, use production mode, set `MYSQL_DATA_PATH=/data/mysql`, and create that
 directory owned by UID 999 (for example, `sudo chown 999:999 /data/mysql`). Set `APP_PORT=80` to

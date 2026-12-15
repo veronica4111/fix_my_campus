@@ -1,10 +1,12 @@
 """Repository contract tests with a small SQL-aware fake MySQL connection."""
 from datetime import datetime
 import copy
+import io
 import os
 import re
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from werkzeug.datastructures import FileStorage
 
 from app import create_app
 from app.repository import DemoRepository, MySQLRepository, RepositoryError, get_repository
@@ -20,6 +22,8 @@ class FakeStore:
         self.next_update_id = 1
         self.last_params = None
         self.fail_history_insert = False
+        self.fail_report_insert = False
+        self.events = []
         self.commits = 0
         self.rollbacks = 0
 
@@ -71,6 +75,10 @@ class FakeCursor:
         elif sql.startswith("SELECT id FROM categories WHERE name"):
             self.result = next((c for c in self.store.categories if c["name"] == params[0]), None)
         elif sql.startswith("INSERT INTO reports"):
+            self.store.events.append("insert")
+            if self.store.fail_report_insert:
+                self.store.fail_report_insert = False
+                raise RuntimeError("simulated report insert failure")
             self.lastrowid = self.store.next_report_id
             self.store.next_report_id += 1
             self.store.reports[self.lastrowid] = {
@@ -78,7 +86,7 @@ class FakeCursor:
                 "description": params[2], "category_id": params[3],
                 "category": next(c["name"] for c in self.store.categories if c["id"] == params[3]),
                 "building": params[4], "room": params[5], "status": params[6],
-                "image_key": None, "created_at": datetime(2026, 1, 1),
+                "image_key": params[7], "created_at": datetime(2026, 1, 1),
                 "updated_at": datetime(2026, 1, 1), "resolved_at": None,
             }
             self.result = None
@@ -137,6 +145,9 @@ class MySQLRepositoryTests(unittest.TestCase):
             "category": "Other", "building": "North", "room": "12",
         })
 
+    def image(self, mimetype="image/jpeg", name="client-name.jpg"):
+        return FileStorage(stream=io.BytesIO(b"photo-data"), filename=name, content_type=mimetype)
+
     def test_category_retrieval(self):
         self.assertEqual([c["name"] for c in self.repository.get_categories()], ["Electricity", "Other"])
 
@@ -180,6 +191,99 @@ class MySQLRepositoryTests(unittest.TestCase):
         self.assertEqual(self.store.rollbacks, 1)
         self.assertEqual(self.store.commits, 0)
 
+    def test_configured_s3_upload_precedes_insert_and_stores_key(self):
+        image_key = "reports/" + "a" * 32 + ".jpg"
+
+        def upload(_image):
+            self.store.events.append("upload")
+            return image_key
+
+        with patch("app.repository.storage.is_configured", return_value=True), \
+             patch("app.repository.storage.upload_report_image", side_effect=upload):
+            report = self.repository.create_report({
+                "title": "Broken light", "description": "A light is not working.",
+                "category": "Other", "building": "North", "room": "12",
+            }, self.image())
+        self.assertEqual(self.store.events, ["upload", "insert"])
+        self.assertEqual(report["image_key"], image_key)
+
+    def test_s3_failure_still_saves_report_without_image(self):
+        with patch("app.repository.storage.is_configured", return_value=True), \
+             patch("app.repository.storage.upload_report_image", side_effect=RuntimeError("offline")):
+            report = self.repository.create_report({
+                "title": "Broken light", "description": "A light is not working.",
+                "category": "Other", "building": "North", "room": "12",
+            }, self.image())
+        self.assertIsNone(report["image_key"])
+        self.assertEqual(self.store.commits, 1)
+
+    def test_database_failure_after_upload_deletes_uploaded_object(self):
+        self.store.fail_report_insert = True
+        image_key = "reports/" + "b" * 32 + ".png"
+        with patch("app.repository.storage.is_configured", return_value=True), \
+             patch("app.repository.storage.upload_report_image", return_value=image_key), \
+             patch("app.repository.storage.delete_object") as delete_object:
+            with self.assertRaises(RepositoryError):
+                self.repository.create_report({
+                    "title": "Broken light", "description": "A light is not working.",
+                    "category": "Other", "building": "North", "room": "12",
+                }, self.image("image/png"))
+        delete_object.assert_called_once_with(image_key)
+        self.assertEqual(self.store.rollbacks, 1)
+
+    def test_s3_unconfigured_keeps_report_creation_without_upload(self):
+        with patch("app.repository.storage.is_configured", return_value=False), \
+             patch("app.repository.storage.upload_report_image") as upload:
+            report = self.repository.create_report({
+                "title": "Broken light", "description": "A light is not working.",
+                "category": "Other", "building": "North", "room": "12",
+            }, self.image())
+        upload.assert_not_called()
+        self.assertIsNone(report["image_key"])
+
+    def test_upload_failure_flash_is_shown_when_report_saved(self):
+        env = {"APP_ENV": "production", "MYSQL_DATABASE": "campus", "MYSQL_HOST": "db",
+               "MYSQL_USER": "app", "MYSQL_PASSWORD": "secret", "SECRET_KEY": "test"}
+        with patch.dict(os.environ, env, clear=True):
+            app = create_app()
+            app.extensions["repository"] = self.repository
+            with patch("app.routes.storage.is_configured", return_value=True), \
+                 patch("app.repository.storage.is_configured", return_value=True), \
+                 patch("app.repository.storage.upload_report_image", side_effect=RuntimeError("offline")):
+                response = app.test_client().post("/reports/new", data={
+                    "title": "Broken light", "description": "A light is not working.",
+                    "category": "Other", "building": "North", "room": "12",
+                    "image": (io.BytesIO(b"photo"), "photo.jpg", "image/jpeg"),
+                }, content_type="multipart/form-data", follow_redirects=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"photo was not stored", response.data)
+
+    def test_presigned_url_is_only_generated_for_report_with_image_key(self):
+        class ReportRepo:
+            is_demo = False
+
+            def __init__(self, image_key):
+                self.image_key = image_key
+
+            def get_report_by_tracking_code(self, _code):
+                return {"id": 1, "tracking_code": "code", "title": "Broken light",
+                        "description": "A light is not working.", "category": "Other",
+                        "building": "North", "room": "12", "status": "Pending",
+                        "admin_update": None, "image_key": self.image_key, "image_url": None,
+                        "created_at": datetime(2026, 1, 1), "updated_at": datetime(2026, 1, 1)}
+
+        app = create_app()
+        app.extensions["repository"] = ReportRepo(None)
+        with patch("app.routes.storage.is_configured", return_value=True), \
+             patch("app.routes.storage.presigned_url", return_value="https://signed.example/photo") as signed:
+            without_photo = app.test_client().get("/reports/code")
+            self.assertNotIn(b"signed.example", without_photo.data)
+            signed.assert_not_called()
+            app.extensions["repository"] = ReportRepo("reports/example.jpg")
+            with_photo = app.test_client().get("/reports/code")
+        self.assertIn(b"https://signed.example/photo", with_photo.data)
+        signed.assert_called_once_with("reports/example.jpg", expires=300)
+
     def test_status_update_rolls_back_if_history_insert_fails(self):
         report = self.create_report()
         initial_history = list(self.store.updates)
@@ -197,6 +301,24 @@ class MySQLRepositoryTests(unittest.TestCase):
         reopened = self.repository.update_status(report["id"], "In Progress", "Reopened")
         self.assertIsNone(reopened["resolved_at"])
 
+
+class StorageTests(unittest.TestCase):
+    def test_upload_key_extension_mapping_and_content_type(self):
+        client = Mock()
+        for mimetype, extension in (("image/jpeg", "jpg"), ("image/png", "png"),
+                                    ("image/webp", "webp")):
+            image = FileStorage(stream=io.BytesIO(b"photo-data"), filename="ignored.txt",
+                                content_type=mimetype)
+            image.stream.read()
+            with self.subTest(mimetype=mimetype), \
+                 patch("app.storage._client", return_value=client), \
+                 patch.dict(os.environ, {"S3_BUCKET": "private-bucket"}):
+                from app.storage import upload_report_image
+                key = upload_report_image(image)
+            self.assertRegex(key, rf"^reports/[0-9a-f]{{32}}\.{extension}$")
+            self.assertEqual(client.put_object.call_args.kwargs["ContentType"], mimetype)
+            self.assertEqual(client.put_object.call_args.kwargs["Bucket"], "private-bucket")
+            client.reset_mock()
 
 class ApplicationConfigurationTests(unittest.TestCase):
     def test_production_requires_mysql_configuration(self):

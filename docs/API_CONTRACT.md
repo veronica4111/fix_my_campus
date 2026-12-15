@@ -31,7 +31,7 @@ migrate an existing database.
 - `category_id` references `categories.id`; report queries join `categories.name AS category`
   so the existing template/API field remains `category`.
 - `status` is ENUM Pending, In Progress, or Resolved, defaulting to Pending.
-- `image_key` is nullable and reserved for future S3 integration.
+- `image_key` is nullable and stores the S3 object key for an uploaded report photo.
 - `created_at` and `updated_at` use MySQL timestamp defaults and update behavior.
 - `resolved_at` is set when a report becomes Resolved and cleared when it changes to another
   status. Repeated Resolved updates preserve the first resolution timestamp until reopened.
@@ -57,15 +57,17 @@ migrate an existing database.
 | `list_reports()` | Return report dictionaries newest first. |
 | `get_report(id)` | Internal-ID lookup for admin pages; return `None` if absent. |
 | `get_report_by_tracking_code(code)` | Public lookup; return `None` if absent. |
-| `create_report(data, image=None)` | Insert a Pending report plus initial history atomically; return its report dictionary and generated tracking code. Image bytes are not stored. |
+| `create_report(data, image=None)` | When S3 is configured, upload an optional image and store its key with the Pending report and initial history in one database transaction; clean up the object if the database write fails. If upload fails, save the report without its photo. |
 | `update_status(id, status, admin_update)` | Update current status and resolution timestamp, append history atomically, and return the refreshed report or `None` if missing. |
 | `list_status_updates(id)` | Return history newest first, or `None` for a missing report. |
 
 Report dictionaries retain the fields used by existing pages: `id`, `title`, `description`,
 `category`, `building`, `room`, `status`, `admin_update`, `image_url`, `created_at`, and
 `updated_at`. They also include repository/schema details such as `tracking_code`, `category_id`,
-`image_key`, and `resolved_at`. `image_url` is `None` until S3 integration exists. MySQL datetime
-values remain Python `datetime` values for Jinja formatting.
+`image_key`, and `resolved_at`. Repository reads leave `image_url` empty; report detail routes
+generate a 300-second presigned URL at render time only when an image key exists and S3 is
+configured. List views do not include presigned URLs. MySQL datetime values remain Python
+`datetime` values for Jinja formatting.
 
 All user-provided SQL values are bound parameters. The repository uses PyMySQL dictionary rows,
 closes connections/cursors with context managers, explicitly rolls back failed write
@@ -77,8 +79,8 @@ sanitized `RepositoryError` messages; credentials are not returned to routes or 
 | Route | Behavior |
 |---|---|
 | `GET /` | Lists reports, status counts, and filters using the existing page. |
-| `GET, POST /reports/new` | Loads categories, validates existing form fields, creates a Pending report, then redirects to its tracking-code URL. A supplied image is not stored and a notice explains this. |
-| `GET /reports/<tracking_code>` | Public tracking-code lookup; missing reports receive the existing 404 page. Sequential IDs are not a public lookup mechanism. |
+| `GET, POST /reports/new` | Loads categories, validates existing form fields, creates a Pending report, then redirects to its tracking-code URL. If an image was supplied but could not be stored, a notice explains this. |
+| `GET /reports/<tracking_code>` | Public tracking-code lookup; missing reports receive the existing 404 page. A stored image is displayed with a short-lived presigned URL. Sequential IDs are not a public lookup mechanism. |
 | `GET /admin/login`, `POST /admin/login` | Existing `ADMIN_PASSWORD` session login. |
 | `GET /admin` | Authenticated report dashboard. |
 | `GET, POST /admin/reports/<report_id>` | Authenticated internal-ID review and status change; displays append-only status history. |
@@ -126,10 +128,11 @@ introduces no ORM.
 
 ## Image and AWS scope
 
-S3 upload and presigned URL generation are not implemented. The app does not store local paths,
-fake URLs, image bytes, AWS keys, or S3 objects. `image_key` is retained for future work. No AWS
-infrastructure, VPC, networking, or EC2 resources are created or changed by this application
-change. On EC2, the existing instance profile can be used when S3 work is implemented later.
+S3 upload and presigned URL generation are implemented for report photos. Objects remain private;
+the app stores only their S3 keys and generates presigned URLs when rendering individual report
+details. AWS credentials are not stored by the app; boto3 uses its default credential chain. No
+AWS infrastructure, VPC, networking, or EC2 resources are created or changed by the application.
+The S3 integration has not yet been verified on EC2.
 
 ## Verification record and evidence limits
 
@@ -167,4 +170,4 @@ environment values, and `git diff --check` also passed.
 The fake-connection tests do not prove MySQL transaction behavior. The owner's Docker evidence
 does not report an end-to-end admin status update/history test. AWS deployment, EC2 recovery,
 EBS attachment and persistence, and S3 functionality have not been verified. S3 upload and
-presigned URL generation remain unimplemented.
+presigned URL generation are implemented but have not yet been verified on EC2.

@@ -8,6 +8,7 @@ from flask import (Blueprint, abort, current_app, flash, jsonify, redirect,
 from .db import check_connection
 from .demo_data import CATEGORIES, STATUSES
 from .repository import RepositoryError, RepositoryNotImplemented
+from . import storage
 
 bp = Blueprint("main", __name__)
 
@@ -16,6 +17,15 @@ ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 def repo():
     return current_app.extensions["repository"]
+
+
+def report_image_url(report):
+    if report.get("image_key") and storage.is_configured():
+        try:
+            return storage.presigned_url(report["image_key"], expires=300)
+        except Exception:
+            current_app.logger.exception("Could not generate report photo URL")
+    return None
 
 
 def admin_required(view):
@@ -70,8 +80,8 @@ def new_report():
         if not error:
             try:
                 report = repo().create_report(form, image if image and image.filename else None)
-                if image and image.filename:
-                    flash("Your report was saved, but its photo was not stored. Photo storage is not available yet.")
+                if image and image.filename and not report.get("image_key"):
+                    flash("Your report was saved, but its photo was not stored. Photo storage is unavailable or the upload failed.", "warning")
                 return redirect(url_for("main.report_detail", tracking_code=report["tracking_code"], submitted=1))
             except RepositoryNotImplemented as exc:
                 error = f"Your report was NOT saved. {exc}"
@@ -99,6 +109,8 @@ def report_detail(tracking_code):
     report = repo().get_report_by_tracking_code(tracking_code)
     if report is None:
         abort(404)
+    report = dict(report)
+    report["image_url"] = report_image_url(report)
     return render_template("report_detail.html", report=report,
                            submitted=request.args.get("submitted") == "1")
 
@@ -146,6 +158,8 @@ def admin_report(report_id):
     report = repo().get_report(report_id)
     if report is None:
         abort(404)
+    report = dict(report)
+    report["image_url"] = report_image_url(report)
     error = None
     if request.method == "POST":
         status = request.form.get("status", "")
