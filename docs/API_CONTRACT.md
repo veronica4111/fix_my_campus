@@ -2,7 +2,8 @@
 
 This document describes the current Flask pages and the three-table MySQL repository. The
 existing server-rendered frontend remains the application interface; this work does not add a
-separate JSON API.
+separate JSON API. For deployment workflow and container details, see [`README.md`](../README.md).
+The table relationships are shown in [`ERD.md`](ERD.md).
 
 ## Data model
 
@@ -130,17 +131,40 @@ fake URLs, image bytes, AWS keys, or S3 objects. `image_key` is retained for fut
 infrastructure, VPC, networking, or EC2 resources are created or changed by this application
 change. On EC2, the existing instance profile can be used when S3 work is implemented later.
 
-## Verification record
+## Verification record and evidence limits
 
-The current local verification ran 11 tests from `tests/test_repository.py`, using a SQL-aware
-fake PyMySQL connection. Coverage includes category retrieval; report insert and generated code;
-tracking-code lookup; status history and latest-comment behavior; missing reports; SQL parameter
-binding; production configuration failure; no demo fallback after connection failure; category
-retrieval failure returning 503; rollback when either history insert fails; and `resolved_at`
-set/clear behavior. Python compilation, Flask smoke checks, Compose config rendering with
-placeholders, and `git diff --check` also passed.
+### Previously performed Docker Desktop checks (owner-reported)
 
-The tests do not exercise a real MySQL server. Live schema initialization, SQL compatibility,
-actual database transaction rollback, successful `/healthz/db`, Docker build/start, container
-health checks, and persistence across restarts remain to be run in an environment with Docker
-and MySQL available.
+The project owner supplied evidence that these tests were previously performed locally with
+Docker Desktop and the `./mysql_data` bind mount. They were not executed by the documentation
+auditor:
+
+1. `docker compose config --quiet` passed.
+2. `docker compose build --progress=plain` completed.
+3. `docker compose up -d` started both services, and both reached healthy status.
+4. `/healthz/db` returned `{"status":"ok"}`.
+5. A report was created through the application.
+6. After `docker compose restart db`, the report and tracking code remained available.
+7. After `docker compose stop db` followed by `docker compose start db`, MySQL returned to
+   healthy status and the report remained available.
+8. `docker compose ps` showed no host-published port 3306; only Flask was published.
+
+These observations support the local Compose build/start, initial schema use, MySQL health,
+creation and retrieval of a report, bind-mounted persistence across database restart, manual
+database recovery, and host-port isolation. The persistence and recovery observations apply to
+the local bind mount only; they do not verify EBS or AWS.
+
+### Checks run in the code workspace
+
+The repository test suite ran 11 tests with a SQL-aware fake connection. Coverage includes
+category retrieval; report insert and generated tracking code; tracking-code lookup and missing
+reports; status history and latest comment; SQL parameter binding; production configuration
+failure; no demo fallback after connection failure; category retrieval failure returning 503;
+rollback on report/history insert failures; and `resolved_at` set/clear behavior. Python
+compilation, Flask test-client smoke checks, Compose config rendering with placeholder
+environment values, and `git diff --check` also passed.
+
+The fake-connection tests do not prove MySQL transaction behavior. The owner's Docker evidence
+does not report an end-to-end admin status update/history test. AWS deployment, EC2 recovery,
+EBS attachment and persistence, and S3 functionality have not been verified. S3 upload and
+presigned URL generation remain unimplemented.
