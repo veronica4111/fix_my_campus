@@ -30,7 +30,8 @@ report data and history. S3 image upload is planned but not implemented.
 The Flask app and MySQL run in separate containers. Compose puts both on the `internal` bridge
 network. The app reaches MySQL at the Compose service hostname `db`; MySQL port 3306 is not
 published on the host. Only the Flask container's port 8000 is mapped to the host port selected
-by `APP_PORT` (8080 in the local example, typically 80 on EC2).
+by `APP_PORT` (8080 for local development at <http://localhost:8080/>; 80 on EC2 to match the
+security-group HTTP 80 rule). The container always listens on port 8000.
 
 ```mermaid
 flowchart LR
@@ -123,11 +124,12 @@ update the current report and append history in one transaction. Failures explic
 category and status lookups, default `(created_at, id)` newest-first ordering, and history
 ordering by report/time/ID.
 
-The local default bind mount is `./mysql_data`. On EC2, the intended EBS-backed value is
-`MYSQL_DATA_PATH=/data/mysql`, under a volume mounted at `/data`. A bind mount stores files on
+The local default bind mount is `./mysql_data`. On EC2, use the EBS-backed value
+`MYSQL_DATA_PATH=/data/mysql`, under the volume mounted at `/data`. A bind mount stores files on
 the host and lets them survive container replacement. Local persistence tests demonstrate
-survival on the local Docker host; they do not demonstrate that EC2's EBS volume has been
-attached, mounted, or tested.
+survival on the local Docker host; the team's AWS report separately documents EBS attachment,
+mounting, snapshot, restore, and stop/start persistence tests. The Compose stack has not yet been
+deployed and verified on EC2.
 
 MySQL initialization files execute only when the MySQL data directory is first created empty.
 Changing or adding a script does not migrate an existing data directory. Do not remove database
@@ -151,7 +153,7 @@ variables into containers rather than baking credentials into the image.
 | `APP_ENV` | Defaults to production in Compose. Production requires MySQL; development/test may use demo records if no MySQL variables are configured. |
 | `ADMIN_PASSWORD` | Required existing admin login password. |
 | `SECRET_KEY` | Required in Compose to sign Flask session cookies. |
-| `APP_PORT` | Host port mapped to app port 8000; defaults to 80 in Compose. |
+| `APP_PORT` | Host port mapped to the container's port 8000. Use `8080` for local development (`http://localhost:8080/`) and `80` on EC2 to match the security-group HTTP 80 rule; Compose defaults to 80. The container always listens on port 8000. |
 | `S3_BUCKET`, `AWS_REGION` | Commented placeholders only; currently unused because S3 is not implemented. |
 
 If `MYSQL_DATABASE` exists, the app selects MySQL and will not fall back to demo data if the
@@ -159,8 +161,8 @@ database is unavailable. In production, missing database configuration prevents 
 `APP_ENV=development` or `APP_ENV=test` permits read-only demo preview when no MySQL settings
 are present. Partial MySQL configuration is an error rather than a reason to show demo data.
 
-No AWS keys should be placed in `.env`. The intended EC2 approach is an IAM instance profile,
-but this repository currently performs no AWS API calls.
+Never put AWS credentials in `.env`. The EC2 instance uses the Learner Lab LabInstanceProfile
+(LabRole); this application currently performs no AWS API calls.
 
 ## Run locally with Docker Compose
 
@@ -265,18 +267,31 @@ were run in this workspace. The repository tests do not execute SQL against a li
 They cover repository behavior, error handling, transaction rollback, tracking codes, and
 `resolved_at` logic. See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for the coverage list.
 
-## Intended AWS deployment (not verified)
+## AWS infrastructure status
 
-The intended infrastructure described for this project is Amazon Linux 2023 on a `t3.small` EC2
-instance, with a 20 GiB EBS volume mounted at `/data` and MySQL files under `/data/mysql`. The
-Compose configuration supports that path through `MYSQL_DATA_PATH=/data/mysql`; the EBS volume
-must be attached and mounted by the deployment process. No AWS deployment or EBS test is claimed
-here.
+The following AWS infrastructure was provisioned and tested, as documented in the team's
+reports:
 
-The intended storage design also includes a private, versioned S3 bucket and an EC2 IAM instance
-profile in place of static AWS access keys. These are design intentions, not evidence that AWS
-resources were provisioned or tested. S3 uploads, S3 URLs, and use of the instance profile are
-not implemented in the application.
+- **EC2 and VPC:** A custom VPC (`10.0.0.0/16`), public subnet (`10.0.0.0/24`) and private
+  subnet (`10.0.1.0/24`), Internet Gateway, route tables, and security group were set up. The
+  security group allows HTTP on port 80, restricts SSH, and has no inbound MySQL port 3306 rule.
+  A `t3.small` Amazon Linux 2023 instance has Docker and Docker Compose installed. Report:
+  “FixMyCampus - Member 2: EC2 & VPC documentation and tests”.
+- **IAM:** The instance uses the Learner Lab `LabInstanceProfile` (`LabRole`) without static
+  access keys; allowed and denied operations were tested. Report: “FixMyCampus: Identity and
+  Storage Report (IAM, EBS and S3)”.
+- **EBS:** A separate 20 GiB `gp3` data volume is mounted at `/data` as XFS, with its UUID in
+  `/etc/fstab` using `nofail`. Snapshot, restore, and stop/start persistence were tested. Same
+  report.
+- **S3:** A private, versioned bucket has all four Block Public Access settings enabled. Version
+  recovery and presigned URL access were tested. Same report.
 
-For EC2, use production mode, publish the Flask service on the intended web port, set
-`MYSQL_DATA_PATH=/data/mysql`, and keep port 3306 private. Do not add AWS credentials to `.env`.
+The Docker Compose stack has **not yet been deployed and verified on the EC2 instance**, including
+the MySQL bind mount at `/data/mysql`. S3 image upload is **not implemented in the application**:
+`boto3` is absent from `requirements.txt`, and `S3_BUCKET` and `AWS_REGION` are placeholders that
+are currently unused.
+
+For EC2 deployment, use production mode, set `MYSQL_DATA_PATH=/data/mysql`, and create that
+directory owned by UID 999 (for example, `sudo chown 999:999 /data/mysql`). Set `APP_PORT=80` to
+match the security-group HTTP 80 rule. Keep port 3306 private and never put AWS credentials in
+`.env`.
