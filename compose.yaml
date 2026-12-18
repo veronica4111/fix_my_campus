@@ -40,7 +40,9 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE:?set MYSQL_DATABASE in .env}
       MYSQL_USER: ${MYSQL_USER:?set MYSQL_USER in .env}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
-      S3_BUCKET: ${S3_BUCKET:-}
+      S3_BUCKET: ${S3_BUCKET:-}     
+      MCP_STUDENT_TOKEN: ${MCP_STUDENT_TOKEN:?set MCP_STUDENT_TOKEN in .env}
+      MCP_ADMIN_TOKEN: ${MCP_ADMIN_TOKEN:?set MCP_ADMIN_TOKEN in .env}
       AWS_REGION: ${AWS_REGION:-us-east-1}
     ports:
       # TEMPORARY (step 3): reachable only from the EC2 itself, not the internet.
