@@ -1,3 +1,0 @@
-mcp
-pymysql
-boto3
