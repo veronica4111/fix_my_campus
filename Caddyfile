@@ -1,0 +1,10 @@
+{$MCP_DOMAIN} {
+    tls {
+        issuer acme {
+            disable_http_challenge
+        }
+    }
+    reverse_proxy mcp:8000 {
+        flush_interval -1
+    }
+}
