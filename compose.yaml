@@ -19,6 +19,10 @@ services:
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
       S3_BUCKET: ${S3_BUCKET:-}
       AWS_REGION: ${AWS_REGION:-us-east-1}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-s3}
+      AZURE_STORAGE_ACCOUNT_NAME: ${AZURE_STORAGE_ACCOUNT_NAME:-}
+      AZURE_STORAGE_CONTAINER: ${AZURE_STORAGE_CONTAINER:-report-images}
+      AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:-}
     ports:
       # Only the web port is published. Container listens on 8000 (non-root).
       - "${APP_PORT:-80}:8000"
@@ -34,7 +38,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
     volumes:
-      # Local dev: ./mysql_data. EC2: MYSQL_DATA_PATH=/data/mysql (EBS), owned by UID 999.
+      # Local dev: ./mysql_data. EC2: EBS or Azure: managed disk at /data/mysql, owned by UID 999.
       - ${MYSQL_DATA_PATH:-./mysql_data}:/var/lib/mysql
       - ./database/init:/docker-entrypoint-initdb.d:ro
     # No "ports:" on purpose: 3306 is reachable only from other containers on "internal".

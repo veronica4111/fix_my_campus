@@ -53,6 +53,28 @@ def healthz_db():
     return jsonify(status="ok" if ok else "error", detail=detail), (200 if ok else 503)
 
 
+@bp.get("/healthz/storage")
+def healthz_storage():
+    try:
+        selected = storage.backend()
+        configured = storage.is_configured()
+    except Exception:
+        current_app.logger.exception("Storage backend selection failed")
+        selected = os.environ.get("STORAGE_BACKEND", "s3").strip().lower()
+        configured = False
+        ok = False
+    else:
+        ok = configured
+        if configured:
+            try:
+                storage.check_backend()
+            except Exception:
+                current_app.logger.exception("Storage health check failed")
+                ok = False
+    return jsonify(backend=selected, configured=configured,
+                   status="ok" if ok else "error"), (200 if ok else 503)
+
+
 # ---- student / staff --------------------------------------------------
 
 @bp.get("/")

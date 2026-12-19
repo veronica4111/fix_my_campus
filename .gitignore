@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+!.env.azure.example
+azure/.generated/
 mysql_data/
 __pycache__/
 *.py[cod]

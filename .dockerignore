@@ -27,6 +27,7 @@ mysql_data/
 .DS_Store
 .vscode/
 .idea/
+azure/
 
 # Not needed at runtime
 docs/
