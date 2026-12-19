@@ -1,0 +1,19 @@
+# Bonus: AI agent (CLI). Not started by "up"; run on demand:
+#   docker compose run --rm agent "your task"
+services:
+  agent:
+    build: ./agent
+    image: fixmycampus-agent:latest
+    profiles: ["agent"]
+    depends_on:
+      mcp:
+        condition: service_healthy
+    environment:
+      MCP_URL: http://mcp:8000/mcp
+      MCP_ADMIN_TOKEN: ${MCP_ADMIN_TOKEN:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+    networks:
+      - internal
