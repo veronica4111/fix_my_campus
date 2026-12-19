@@ -15,7 +15,7 @@ NSG_PRIVATE="${NSG_PRIVATE:-nsg-fixmycampus-private}"
 VM_NAME="${VM_NAME:-vm-fixmycampus}"
 PUBLIC_IP="${PUBLIC_IP:-pip-fixmycampus}"
 # Use a globally unique lowercase 3-24 character Storage account name.
-STORAGE_ACCOUNT=""fixmycampus526411""
+STORAGE_ACCOUNT="fixmycampusazure2026"
 # Name the private report image container.
 CONTAINER="${CONTAINER:-report-images}"
 # Discover the operator public IP used to restrict SSH.
