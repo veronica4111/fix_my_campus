@@ -4,7 +4,14 @@
             disable_http_challenge
         }
     }
-    reverse_proxy mcp:8000 {
-        flush_interval -1
+
+    @mcp path /mcp /mcp/*
+
+    handle @mcp {
+        reverse_proxy mcp:8000
+    }
+
+    handle {
+        reverse_proxy app:8000
     }
 }
