@@ -7,7 +7,7 @@ until the task is done.
 Usage:  python agent.py "Find Pending reports in Building A and mark the oldest In Progress"
 """
 from __future__ import annotations
-
+import traceback
 import asyncio
 import json
 import os
@@ -162,5 +162,5 @@ if __name__ == "__main__":
     except BaseException as exc:  # e.g. 401 from MCP (bad token) arrives as an ExceptionGroup
         if isinstance(exc, SystemExit):
             raise
-        log(f"failed: {type(exc).__name__} - check MCP_URL, MCP_ADMIN_TOKEN and LLM settings")
+        traceback.print_exception(exc)
         sys.exit(1)
