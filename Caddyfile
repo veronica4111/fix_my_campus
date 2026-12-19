@@ -1,0 +1,17 @@
+{$MCP_DOMAIN} {
+    tls {
+        issuer acme {
+            disable_http_challenge
+        }
+    }
+
+    @mcp path /mcp /mcp/*
+
+    handle @mcp {
+        reverse_proxy mcp:8000
+    }
+
+    handle {
+        reverse_proxy app:8000
+    }
+}

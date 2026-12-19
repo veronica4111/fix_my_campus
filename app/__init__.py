@@ -4,6 +4,7 @@ from flask import Flask
 
 from .repository import get_repository
 from .routes import bp
+from .internal_api import internal_bp
 
 
 def create_app() -> Flask:
@@ -16,6 +17,8 @@ def create_app() -> Flask:
 
     app.extensions["repository"] = get_repository()
     app.register_blueprint(bp)
+    # Service-to-service API for the MCP server (disabled unless INTERNAL_API_SECRET is set).
+    app.register_blueprint(internal_bp)
 
     @app.context_processor
     def inject_globals():
