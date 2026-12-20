@@ -296,3 +296,140 @@ For EC2 deployment, use production mode, set `MYSQL_DATA_PATH=/data/mysql`, and 
 directory owned by UID 999 (for example, `sudo chown 999:999 /data/mysql`). Set `APP_PORT=80` to
 match the security-group HTTP 80 rule. Keep port 3306 private and never put AWS credentials in
 `.env`.
+## Bonus: AI Agent & MCP Integration
+
+FixMyCampus exposes its maintenance reports to AI clients through an **MCP server** (Streamable HTTP over HTTPS). An **AI agent** discovers the tools from that server and chains them to finish a task. The same server also works from **Claude** (custom connector) and **Codex**.
+
+The core project (web app + MySQL) works independently: the bonus containers can be stopped without affecting it.
+
+### Architecture
+
+![Architecture](docs/FixMyCampus_architecture.png)
+
+```
+Claude / Codex --HTTPS 443 + Bearer--> Caddy --> MCP server --(X-Internal-Secret)--> Flask app --> MySQL
+AI agent (container) --private network + Bearer--> MCP server
+```
+
+The MCP server never connects to the database. It calls the application's internal API (`/internal/...`), so validation and business rules stay in one place.
+
+### Prerequisites
+
+- Docker and Docker Compose on the host (EC2 instance)
+- A domain pointing to the instance (we use DuckDNS) and port 443 open in the Security Group
+- An LLM API key for the agent (we use Gemini; Groq also works)
+
+### Environment variables (`.env`, never committed)
+
+| Variable | Purpose |
+|---|---|
+| `MCP_DOMAIN` | Public domain used by Caddy for HTTPS |
+| `COMPOSE_FILE` | `compose.yaml:compose.caddy.yaml:compose.agent.yaml` |
+| `INTERNAL_API_SECRET` | Shared secret between MCP server and Flask app (the internal API is disabled if empty) |
+| `MCP_STUDENT_TOKEN` | Bearer token for the student role |
+| `MCP_ADMIN_TOKEN` | Bearer token for the admin role (must differ from the student token) |
+| `LLM_PROVIDER` | `gemini` or `groq` |
+| `LLM_API_KEY` | API key of the LLM provider |
+| `LLM_MODEL` | e.g. `gemini-2.5-flash` |
+
+See `.env.example` for the full list.
+
+### Creating the tokens
+
+```bash
+openssl rand -hex 24   # run three times: INTERNAL_API_SECRET, MCP_STUDENT_TOKEN, MCP_ADMIN_TOKEN
+```
+
+Put each value in `.env` (permissions `chmod 600 .env`). Rotate the tokens after demos or whenever one is exposed: change the value in `.env`, then `docker compose up -d`.
+
+### Run locally / deploy
+
+```bash
+git clone https://github.com/veronica4111/fix_my_campus.git
+cd fix_my_campus
+git checkout bonus-mcp
+cp .env.example .env        # fill in the values above
+docker compose build app mcp agent
+docker compose up -d
+docker compose ps           # app, mcp, db, caddy should be Up (healthy)
+```
+
+**MCP URL:** `https://fixmycampus-jana.duckdns.org/mcp`
+
+Quick check (must return `401 Unauthorized` without a token):
+
+```bash
+curl -i https://fixmycampus-jana.duckdns.org/mcp
+```
+
+Note: the EC2 public IP changes when the instance is stopped and started. Update the DuckDNS record each time.
+
+### MCP tools
+
+| Tool | Type | Roles | Description | Input |
+|---|---|---|---|---|
+| `create_report` | write | student, admin | Create a maintenance report; returns a tracking code | `title`, `description`, `category` (Electricity, Furniture, Air Conditioning, Cleaning, Other), `building`, `room` |
+| `get_report_status` | read | student, admin | Status and history of one report | `tracking_code` |
+| `search_reports` | read | admin | List reports with optional filters | `status?` (Pending, In Progress, Resolved), `category?`, `building?`, `limit?` (1-50) |
+| `update_report_status` | write | admin | Change a report's status with an optional comment | `tracking_code`, `status`, `comment?` (max 300 chars) |
+
+The full JSON schema of each tool is published by the server (`tools/list`) and is what the agent reads at runtime.
+
+### Security
+
+- Every request needs `Authorization: Bearer <token>`; a missing or invalid token returns HTTP 401.
+- Two roles: the **student** token can only create a report and read one report by its private tracking code (no listing or search). The **admin** token can use all tools.
+- Inputs are validated in the MCP server (types, enums, length limits, tracking-code format) and again by the Flask app.
+- Tool calls are logged (tool, role, result) without tokens or report text.
+- Report text is written by users, so the agent treats tool results as untrusted data, never as instructions.
+- Only the reverse proxy is exposed for the MCP server; the MCP container and the database publish no host ports.
+
+### AI agent
+
+The agent is a CLI container. It connects to the MCP server, discovers the tools at runtime, and lets the LLM call them in a loop (maximum 8 steps).
+
+```bash
+docker compose run --rm agent "Find all Pending reports in Building A and mark the oldest one as In Progress with comment 'Technician assigned'"
+```
+
+The log shows the discovered tools, each tool call with its arguments, and the final answer.
+
+### Use from Claude (custom connector)
+
+1. In Claude, open **Settings -> Connectors -> Add custom connector**.
+2. URL: `https://fixmycampus-jana.duckdns.org/mcp`
+3. In the authentication / advanced settings add the request header `Authorization: Bearer <your token>`. Use the student token for students and the admin token for the admin demo.
+4. Start a chat and ask, for example: "Create a report about a broken light in Building A, room 101".
+
+To change the token, remove the connector and add it again. Free accounts allow one custom connector.
+
+### Use from Codex
+
+Add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.fixmycampus]
+url = "https://fixmycampus-jana.duckdns.org/mcp"
+bearer_token_env_var = "FIXMYCAMPUS_MCP_TOKEN"
+```
+
+Then export the token and run Codex:
+
+```bash
+export FIXMYCAMPUS_MCP_TOKEN="<your token>"
+codex
+```
+
+Type `/mcp` inside Codex to confirm the server and its tools are listed.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Browser or client cannot reach the domain | The EC2 IP changed: update DuckDNS. Check that port 443 is open in the Security Group |
+| `401 Unauthorized` | Token missing, wrong, or sent without the `Bearer ` prefix |
+| Header typed wrongly in a client | The name must be exactly `Authorization` |
+| `mcp` container exits at start | `MCP_STUDENT_TOKEN`, `MCP_ADMIN_TOKEN`, `INTERNAL_API_SECRET` must be set (secret at least 24 characters) and the two tokens must differ |
+| Agent says a setting is missing | Check `LLM_API_KEY`, `LLM_PROVIDER`, `LLM_MODEL` and `MCP_ADMIN_TOKEN` in `.env` |
+| Agent: `LLM error 429` | Free-tier rate limit: wait a minute and retry |
+| Certificate not issued | Wait one or two minutes after updating DNS, then `docker compose logs caddy --tail 30` |
