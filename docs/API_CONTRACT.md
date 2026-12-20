@@ -31,7 +31,7 @@ migrate an existing database.
 - `category_id` references `categories.id`; report queries join `categories.name AS category`
   so the existing template/API field remains `category`.
 - `status` is ENUM Pending, In Progress, or Resolved, defaulting to Pending.
-- `image_key` is nullable and stores the S3 object key for an uploaded report photo.
+- `image_key` is nullable and stores the object key for an uploaded S3 or Azure Blob report photo.
 - `created_at` and `updated_at` use MySQL timestamp defaults and update behavior.
 - `resolved_at` is set when a report becomes Resolved and cleared when it changes to another
   status. Repeated Resolved updates preserve the first resolution timestamp until reopened.
@@ -57,7 +57,7 @@ migrate an existing database.
 | `list_reports()` | Return report dictionaries newest first. |
 | `get_report(id)` | Internal-ID lookup for admin pages; return `None` if absent. |
 | `get_report_by_tracking_code(code)` | Public lookup; return `None` if absent. |
-| `create_report(data, image=None)` | When S3 is configured, upload an optional image and store its key with the Pending report and initial history in one database transaction; clean up the object if the database write fails. If upload fails, save the report without its photo. |
+| `create_report(data, image=None)` | When the selected storage backend is configured, upload an optional image and store its key with the Pending report and initial history in one database transaction; clean up the object if the database write fails. If upload fails, save the report without its photo. |
 | `update_status(id, status, admin_update)` | Update current status and resolution timestamp, append history atomically, and return the refreshed report or `None` if missing. |
 | `list_status_updates(id)` | Return history newest first, or `None` for a missing report. |
 
@@ -65,8 +65,7 @@ Report dictionaries retain the fields used by existing pages: `id`, `title`, `de
 `category`, `building`, `room`, `status`, `admin_update`, `image_url`, `created_at`, and
 `updated_at`. They also include repository/schema details such as `tracking_code`, `category_id`,
 `image_key`, and `resolved_at`. Repository reads leave `image_url` empty; report detail routes
-generate a 300-second presigned URL at render time only when an image key exists and S3 is
-configured. List views do not include presigned URLs. MySQL datetime values remain Python
+generate a 300-second presigned URL or user-delegation SAS at render time only when an image key exists and the selected backend is configured. List views do not include temporary URLs. MySQL datetime values remain Python
 `datetime` values for Jinja formatting.
 
 All user-provided SQL values are bound parameters. The repository uses PyMySQL dictionary rows,
@@ -86,6 +85,7 @@ sanitized `RepositoryError` messages; credentials are not returned to routes or 
 | `GET, POST /admin/reports/<report_id>` | Authenticated internal-ID review and status change; displays append-only status history. |
 | `GET /healthz` | Liveness only; does not access MySQL. |
 | `GET /healthz/db` | Runs `SELECT 1`; returns 200 when connected and 503 otherwise. |
+| `GET /healthz/storage` | Reports selected backend and configuration; performs an authenticated storage check when configured, returning 503 on missing configuration or failure. |
 
 `RepositoryError` from read operations is rendered as a clear HTTP 503 page. Write errors are
 shown in the corresponding form and do not produce success messages. A genuinely absent report
@@ -128,11 +128,7 @@ introduces no ORM.
 
 ## Image and AWS scope
 
-S3 upload and presigned URL generation are implemented for report photos. Objects remain private;
-the app stores only their S3 keys and generates presigned URLs when rendering individual report
-details. AWS credentials are not stored by the app; boto3 uses its default credential chain. No
-AWS infrastructure, VPC, networking, or EC2 resources are created or changed by the application.
-The S3 integration has not yet been verified on EC2.
+S3 upload/presigned URL and Azure Blob upload/user-delegation SAS generation are supported. Azure uses `DefaultAzureCredential` when no connection string is configured. Backend selection is controlled by `STORAGE_BACKEND` (`s3` by default). No cloud infrastructure is created by the application.
 
 ## Verification record and evidence limits
 
