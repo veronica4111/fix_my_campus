@@ -1,0 +1,1 @@
+Fix My Campus Azure Blob sample
